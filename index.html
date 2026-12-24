@@ -69,7 +69,7 @@ function setWho(html){ $("#who").innerHTML=html; }
 
 async function init(){
   const {data:{session}}=await sb.auth.getSession();
-  if(!session) return showAuth("login");
+  if(!session) return showStore();
   await loadMe();
 }
 
@@ -137,11 +137,94 @@ function showPending(){
   $("#app").innerHTML=`<div class="card" style="max-width:520px;margin:30px auto"><h3>অপেক্ষা করো</h3><p class="muted">তোমার অ্যাকাউন্ট মালিকের অনুমোদনের অপেক্ষায় আছে। অনুমোদন হলে এই পেজে আবার লগইন করো।</p></div>`;
 }
 
+/* ============ ONLINE SHOP (public) ============ */
+let store=[], shopCart=[];
+
+async function showStore(){
+  setWho(`<button class="ghost" id="gotologin">অ্যাডমিন / সেলার লগইন</button>`);
+  $("#gotologin").onclick=()=>showAuth("login");
+  const {data}=await sb.from("shop_products").select("*").order("name");
+  store=data||[]; shopCart=[];
+  $("#app").innerHTML=`
+    <div class="pos">
+      <div>
+        <h3 style="margin-top:0">আমাদের কালেকশন</h3>
+        <div class="grid-p" id="splist"></div>
+      </div>
+      <div class="card">
+        <h3>অর্ডার করো</h3>
+        <div id="shopcart"></div>
+        <label>তোমার নাম</label><input id="on_name">
+        <label>মোবাইল নম্বর</label><input id="on_phone">
+        <label>ঠিকানা</label><input id="on_addr">
+        <button id="place" style="width:100%;margin-top:10px">অর্ডার পাঠাও</button>
+        <div id="sres"></div>
+      </div>
+    </div>`;
+  drawStoreList();
+  drawShopCart();
+  $("#place").onclick=placeOrder;
+}
+
+function drawStoreList(){
+  $("#splist").innerHTML=store.length?store.map(p=>`<button class="prod" data-id="${p.id}">${esc(p.name)}<small>${money(p.sell_price)}</small></button>`).join(""):`<p class="muted">এখন কোনো প্রোডাক্ট নেই</p>`;
+  $("#splist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>{
+    const p=store.find(x=>x.id===b.dataset.id);
+    const line=shopCart.find(x=>x.id===p.id);
+    const next=(line?line.qty:0)+1;
+    if(next>p.stock) return alert("স্টক শেষ");
+    if(line) line.qty=next; else shopCart.push({id:p.id,qty:1});
+    drawShopCart();
+  });
+}
+
+function drawShopCart(){
+  const box=$("#shopcart");
+  if(!shopCart.length){
+    box.innerHTML=`<p class="muted">কালেকশন থেকে প্রোডাক্ট বাছাই করো</p>`;
+    return;
+  }
+  const tot=shopCart.reduce((s,l)=>s+store.find(x=>x.id===l.id).sell_price*l.qty,0);
+  box.innerHTML=shopCart.map(l=>{
+    const p=store.find(x=>x.id===l.id);
+    return `<div class="cart-line"><div>${esc(p.name)}<br><small class="muted">${money(p.sell_price)}</small></div>
+      <div class="row"><button class="ghost" data-m="${l.id}" data-q="${l.qty-1}">−</button><span>${l.qty}</span><button class="ghost" data-m="${l.id}" data-q="${l.qty+1}">+</button></div></div>`;
+  }).join("")+`<p class="row" style="justify-content:space-between;margin-top:10px"><span>মোট</span><span class="total">${money(tot)}</span></p>`;
+  box.querySelectorAll("button[data-m]").forEach(b=>b.onclick=()=>{
+    const q=+b.dataset.q; const p=store.find(x=>x.id===b.dataset.m);
+    if(q<=0) shopCart=shopCart.filter(x=>x.id!==p.id);
+    else if(q>p.stock) return alert("স্টক শেষ");
+    else shopCart.find(x=>x.id===p.id).qty=q;
+    drawShopCart();
+  });
+}
+
+async function placeOrder(){
+  const name=$("#on_name").value.trim(), phone=$("#on_phone").value.trim(), addr=$("#on_addr").value.trim();
+  if(!shopCart.length) return alert("আগে প্রোডাক্ট বাছাই করো");
+  if(!name||!phone||!addr) return alert("নাম, মোবাইল ও ঠিকানা লেখো");
+  $("#place").disabled=true;
+  const {error}=await sb.rpc("place_online_order",{
+    p_name:name,p_phone:phone,p_address:addr,
+    p_items:shopCart.map(l=>({product_id:l.id,qty:l.qty}))
+  });
+  $("#place").disabled=false;
+  if(error){ $("#sres").innerHTML=`<span class="msg">${esc(error.message)}</span>`; return; }
+  shopCart=[];
+  $("#on_name").value=""; $("#on_phone").value=""; $("#on_addr").value="";
+  $("#sres").innerHTML=`<span class="pill ok">অর্ডার পাঠানো হয়েছে। আমরা শীঘ্রই যোগাযোগ করব।</span>`;
+  const {data}=await sb.from("shop_products").select("*").order("name");
+  store=data||[];
+  drawStoreList();
+  drawShopCart();
+}
+
 /* ============ OWNER ============ */
 function ownerApp(){
   $("#app").innerHTML=`
     <div class="navbar">
       <button data-t="dash">ড্যাশবোর্ড</button>
+      <button data-t="online" class="ghost">অনলাইন অর্ডার</button>
       <button data-t="prod" class="ghost">প্রোডাক্ট</button>
       <button data-t="staff" class="ghost">সেলার ও বেতন</button>
       <button data-t="sales" class="ghost">সব বিক্রি</button>
@@ -242,6 +325,39 @@ async function ownerView(t){
     v.querySelectorAll("button[data-act]").forEach(b=>b.onclick=async()=>{
       await sb.from("profiles").update({active:b.dataset.on==="1"}).eq("id",b.dataset.act);
       ownerView("staff");
+    });
+    return;
+  }
+
+  if(t==="online"){
+    const [{data:orders},{data:sellers},{data:prods}]=await Promise.all([
+      sb.from("online_orders").select("*").order("created_at",{ascending:false}).limit(100),
+      sb.from("profiles").select("id,full_name").eq("role","seller").eq("active",true),
+      sb.from("products").select("id,name")
+    ]);
+    const pn=Object.fromEntries((prods||[]).map(p=>[p.id,p.name]));
+    const badge={new:["warn","নতুন"],confirmed:["ok","নিশ্চিত"],cancelled:["","বাতিল"]};
+    v.innerHTML=(orders&&orders.length)?orders.map(o=>`
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="justify-content:space-between"><b>${esc(o.customer_name)}</b><span class="pill ${badge[o.status][0]}">${badge[o.status][1]}</span></div>
+        <p class="muted" style="margin:6px 0">${esc(o.phone)} · ${esc(o.address)} · ${fmtTime(o.created_at)}</p>
+        <p style="margin:6px 0">${o.items.map(i=>`${esc(pn[i.product_id]||'প্রোডাক্ট')} × ${i.qty}`).join(", ")}</p>
+        ${o.status==='new'?`<div class="row" style="margin-top:8px">
+          <select data-seller="${o.id}" style="max-width:240px"><option value="">সেলার বাছাই করো</option>${(sellers||[]).map(s=>`<option value="${s.id}">${esc(s.full_name)}</option>`).join("")}</select>
+          <button data-confirm="${o.id}">নিশ্চিত করো</button>
+          <button class="danger" data-cancel="${o.id}">বাতিল</button></div>`:''}
+      </div>`).join(""):`<p class="muted">কোনো অনলাইন অর্ডার নেই।</p>`;
+    v.querySelectorAll("button[data-confirm]").forEach(b=>b.onclick=async()=>{
+      const id=b.dataset.confirm;
+      const seller=v.querySelector(`select[data-seller="${id}"]`).value;
+      if(!seller) return alert("আগে সেলার বাছাই করো");
+      const {error}=await sb.rpc("confirm_online_order",{p_order:id,p_seller:seller});
+      if(error) return alert(error.message);
+      ownerView("online");
+    });
+    v.querySelectorAll("button[data-cancel]").forEach(b=>b.onclick=async()=>{
+      await sb.from("online_orders").update({status:"cancelled"}).eq("id",b.dataset.cancel);
+      ownerView("online");
     });
     return;
   }
