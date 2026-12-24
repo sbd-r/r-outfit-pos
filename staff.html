@@ -236,23 +236,22 @@ async function vOffers(v){
   v.innerHTML = `
     <div class="card" style="margin-bottom:22px">
       <h3>নতুন অফার</h3>
-      <p class="muted" style="font-size:14px">অফার গ্রাহক পেজের উপরে ব্যানারের মতো দেখাবে। ছাড়ের লেখা শুধু দেখানোর জন্য, দাম নিজে থেকে বদলায় না।</p>
+      <p class="muted" style="font-size:14px">প্রোডাক্ট বাছাই করো। প্রোডাক্টের ছবি আর নাম অফার কার্ডে নিজে থেকে বসবে। উপলক্ষ আর ছাড়ের পারসেন্ট লেখো।</p>
       <form id="offerform" class="field-2" style="gap:0 12px">
-        <div><label>শিরোনাম</label><input name="title" required placeholder="যেমন ঈদ স্পেশাল"></div>
-        <div><label>ছাড়ের লেখা</label><input name="discount_label" placeholder="যেমন ১০% ছাড়"></div>
-        <div style="grid-column:1/-1"><label>বিবরণ</label><textarea name="body" rows="2" placeholder="অফারের কিছু কথা"></textarea></div>
-        <div><label>সংশ্লিষ্ট প্রোডাক্ট (ঐচ্ছিক)</label><select name="product_id"><option value="">কোনোটি নয়</option>${(ps || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
-        <div><label>ব্যানার ছবি (ঐচ্ছিক)</label><input type="file" name="banner" accept="image/*"></div>
+        <div><label>প্রোডাক্ট</label><select name="product_id" required><option value="">বাছাই করো</option>${(ps || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
+        <div><label>উপলক্ষ</label><input name="title" required placeholder="যেমন ঈদ স্পেশাল"></div>
+        <div><label>ছাড় (%)</label><input name="discount_percent" type="number" min="1" max="100" step="1" required placeholder="যেমন 10"></div>
         <div><label>শুরু (ঐচ্ছিক)</label><input type="date" name="starts_at"></div>
         <div><label>শেষ (ঐচ্ছিক)</label><input type="date" name="ends_at"></div>
         <div style="align-self:end;padding-bottom:4px"><button class="btn">অফার যোগ করো</button></div>
       </form>
     </div>
     ${offers?.length ? `<div class="tbl-wrap"><table>
-      <tr><th>অফার</th><th>ছাড়</th><th>সময়</th><th>অবস্থা</th><th></th></tr>
+      <tr><th>উপলক্ষ</th><th>প্রোডাক্ট</th><th>ছাড়</th><th>সময়</th><th>অবস্থা</th><th></th></tr>
       ${offers.map(o => `<tr>
-        <td><div class="row">${o.banner_url ? `<img class="thumb" src="${esc(o.banner_url)}" alt="">` : ""}<div><b>${esc(o.title)}</b><br><small class="muted">${esc(o.body || "")}</small></div></div></td>
-        <td>${esc(o.discount_label || "-")}</td>
+        <td><b>${esc(o.title)}</b></td>
+        <td>${esc((ps || []).find(p => p.id === o.product_id)?.name || "-")}</td>
+        <td>${o.discount_percent ? `<span class="badge gold">-${Number(o.discount_percent)}%</span>` : "-"}</td>
         <td><small class="muted">${o.starts_at ? fmt(o.starts_at) : "এখন থেকে"} → ${o.ends_at ? fmt(o.ends_at) : "চলবে"}</small></td>
         <td>${o.active ? `<span class="badge ok">চালু</span>` : `<span class="badge">বন্ধ</span>`}</td>
         <td><div class="row"><button class="btn ghost sm" data-act="offtoggle" data-id="${o.id}" data-on="${o.active ? 0 : 1}">${o.active ? "বন্ধ করো" : "চালু করো"}</button>
@@ -261,22 +260,16 @@ async function vOffers(v){
 }
 async function saveOffer(form){
   const f = Object.fromEntries(new FormData(form));
+  const pct = Number(f.discount_percent);
+  if (!(pct > 0 && pct <= 100)) return toast("ছাড় ১ থেকে ১০০ এর মধ্যে দাও", "bad");
   const row = {
-    title: f.title.trim(), body: (f.body || "").trim() || null,
-    discount_label: (f.discount_label || "").trim() || null,
+    title: f.title.trim(),
     product_id: f.product_id || null,
+    discount_percent: pct,
     starts_at: f.starts_at ? new Date(f.starts_at + "T00:00:00").toISOString() : null,
     ends_at: f.ends_at ? new Date(f.ends_at + "T23:59:59").toISOString() : null,
     active: true
   };
-  const file = form.banner.files[0];
-  if (file){
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-    const path = `offers/${crypto.randomUUID()}.${ext}`;
-    const up = await sb.storage.from("product-images").upload(path, file, { contentType: file.type });
-    if (up.error) return toast(up.error.message, "bad");
-    row.banner_url = sb.storage.from("product-images").getPublicUrl(path).data.publicUrl;
-  }
   const { error } = await sb.from("offers").insert(row);
   if (error) return toast(error.message, "bad");
   toast("অফার যোগ হয়েছে");

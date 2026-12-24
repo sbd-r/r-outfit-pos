@@ -174,19 +174,28 @@ function paintGrid(){
   $("#grid").innerHTML = list.length ? list.map(productCard).join("")
     : `<div class="empty" style="grid-column:1/-1">কোনো প্রোডাক্ট পাওয়া যায়নি</div>`;
 }
+function offerCard(o){
+  const p = S.products.find(x => x.id === o.product_id);
+  const img = p?.image_url || o.banner_url;
+  return `<div class="card flat" style="flex:0 0 auto;width:250px;padding:0;overflow:hidden">
+    <div style="position:relative;aspect-ratio:1/1;background:#0e0e11">
+      ${img ? `<img src="${esc(img)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+        : `<div style="height:100%;display:grid;place-items:center;color:#3c3930;font-size:40px;font-weight:700">${esc((p?.name || o.title || "?").charAt(0))}</div>`}
+      ${o.discount_percent ? `<span class="badge gold" style="position:absolute;top:12px;left:12px;font-size:15px;padding:6px 12px">-${Number(o.discount_percent)}%</span>` : ""}
+    </div>
+    <div style="padding:14px">
+      <div class="gold" style="font-size:12.5px;letter-spacing:.06em">${esc(o.title)}</div>
+      ${p ? `<h3 style="margin:4px 0 2px;font-size:16px">${esc(p.name)}</h3>
+        <div class="muted" style="font-size:13px">${money(p.sell_price)}</div>
+        <button class="btn ghost sm" style="margin-top:10px" data-offer="${p.id}">প্রোডাক্ট দেখো</button>` : ""}
+    </div>
+  </div>`;
+}
 function offersHTML(){
   if (!S.offers.length) return "";
   return `<div class="section-title"><h3>অফার</h3></div>
   <div class="row" style="flex-wrap:nowrap;overflow-x:auto;gap:12px;padding:0 0 8px;margin-bottom:18px">
-    ${S.offers.map(o => `<div class="card flat" style="flex:0 0 auto;width:270px;padding:0;overflow:hidden">
-      ${o.banner_url ? `<img src="${esc(o.banner_url)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block">` : ""}
-      <div style="padding:14px">
-        ${o.discount_label ? `<span class="badge gold">${esc(o.discount_label)}</span>` : ""}
-        <h3 style="margin:8px 0 4px;font-size:16px">${esc(o.title)}</h3>
-        ${o.body ? `<p class="muted" style="font-size:13.5px;margin:0 0 10px">${esc(o.body)}</p>` : ""}
-        ${o.product_id && S.products.some(p => p.id === o.product_id) ? `<button class="btn ghost sm" data-offer="${o.product_id}">প্রোডাক্ট দেখো</button>` : ""}
-      </div>
-    </div>`).join("")}
+    ${S.offers.map(offerCard).join("")}
   </div>`;
 }
 function viewShop(){
