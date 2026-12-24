@@ -1,8 +1,11 @@
 /* R-OUTFIT shared client code */
 const SB_URL = "https://bojrytpnbazjjllqtiev.supabase.co";
 const SB_KEY = "sb_publishable_pS2pr9skVja4ZB6yz1w0fQ_XTUEF-dy";
+// Each app keeps its own login: the shop and the staff app run on the same origin,
+// so they need different storage keys or a login in one would show up in the other.
+const APP_AUTH_KEY = /\/staff\//.test(location.pathname) ? "ro-staff-auth" : "ro-shop-auth";
 const sb = window.supabase.createClient(SB_URL, SB_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: APP_AUTH_KEY }
 });
 
 const $ = (s, root = document) => root.querySelector(s);
