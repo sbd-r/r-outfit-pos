@@ -115,13 +115,7 @@ function showAuth(mode){
       <button type="submit">${mode==='login'?'লগইন':'অ্যাকাউন্ট খুলুন'}</button>
       <span id="err" class="msg" style="display:none"></span>
     </form>
-    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-    <button id="gbtn" class="ghost" style="width:100%">Google দিয়ে লগইন</button>
   </div>`;
-  $("#gbtn").onclick=async()=>{
-    const r=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href.split("#")[0]}});
-    if(r.error) showErr(r.error.message);
-  };
   $("#tl").onclick=()=>showAuth("login");
   $("#ts").onclick=()=>showAuth("signup");
   $("#af").onsubmit=async e=>{
