@@ -378,13 +378,13 @@ async function saveSettings(form){
 /* ---------- chat (owner & seller) ---------- */
 async function vChat(v){
   if (SS.thread){ return openThread(SS.thread, v); }
-  const { data: threads } = await sb.from("chat_threads").select("id,customer_id,last_message_at").order("last_message_at", { ascending: false });
-  const ids = (threads || []).map(t => t.customer_id);
+  const { data: threads } = await sb.from("chat_threads").select("id,customer_id,display_name,last_message_at").order("last_message_at", { ascending: false });
+  const ids = (threads || []).map(t => t.customer_id).filter(Boolean);
   const { data: profs } = ids.length ? await sb.from("profiles").select("id,full_name").in("id", ids) : { data: [] };
   SS.threadCust = Object.fromEntries((profs || []).map(p => [p.id, p.full_name]));
   v.innerHTML = threads?.length ? `<div class="card flat" style="padding:0">${threads.map(t => `
-      <div class="thread" data-thread="${t.id}" data-cust="${t.customer_id}">
-        <div><b>${esc(SS.threadCust[t.customer_id] || "গ্রাহক")}</b><div class="muted" style="font-size:12.5px">${fmtTime(t.last_message_at)}</div></div>
+      <div class="thread" data-thread="${t.id}" data-cust="${t.customer_id || ""}" data-name="${esc(t.customer_id ? (SS.threadCust[t.customer_id] || "গ্রাহক") : (t.display_name || "অতিথি"))}">
+        <div><b>${esc(t.customer_id ? (SS.threadCust[t.customer_id] || "গ্রাহক") : (t.display_name || "অতিথি") + " (লগইন ছাড়া)")}</b><div class="muted" style="font-size:12.5px">${fmtTime(t.last_message_at)}</div></div>
         <span class="badge gold">খুলো</span>
       </div>`).join("")}</div>`
     : `<div class="empty">এখনো কোনো গ্রাহক চ্যাট করেনি।</div>`;
@@ -402,7 +402,7 @@ async function openThread(t, v){
   const { data: msgs } = await sb.from("chat_messages").select("*").eq("thread_id", t.id).order("created_at");
   SS.msgs = msgs || [];
   v.innerHTML = `<div class="section-title"><button class="btn ghost sm" data-act="backchat">← সব চ্যাট</button>
-      <h3 style="margin:0">${esc(SS.threadCust[t.customer_id] || "গ্রাহক")}</h3></div>
+      <h3 style="margin:0">${esc(t.name || "গ্রাহক")}</h3></div>
     <div class="card">
       <div class="seg" id="tplbar" style="flex-wrap:wrap;margin-bottom:10px">${BRAND_TEMPLATES.map((tp, i) => `<button type="button" class="btn ghost sm" data-tpl="${i}">${esc(tp.label)}</button>`).join("")}</div>
       <div class="chatbox" id="chatbox"></div>
@@ -414,7 +414,7 @@ async function openThread(t, v){
   $("#tplbar")?.addEventListener("click", e => {
     const b = e.target.closest("[data-tpl]"); if (!b) return;
     const ta = $("#staffchatform textarea"); if (!ta) return;
-    ta.value = BRAND_TEMPLATES[+b.dataset.tpl].text(SS.threadCust[t.customer_id] || "");
+    ta.value = BRAND_TEMPLATES[+b.dataset.tpl].text(t.name || "");
     ta.focus();
   });
   paintStaffChat();
@@ -428,7 +428,7 @@ async function openThread(t, v){
 function paintStaffChat(){
   const box = $("#chatbox");
   if (!box) return;
-  box.innerHTML = SS.msgs.length ? SS.msgs.map(m => `<div class="bubble ${m.sender_role === "staff" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>তুমি</small>` : `<small>গ্রাহক</small>`}${esc(m.body)}</div>`).join("")
+  box.innerHTML = SS.msgs.length ? SS.msgs.map(m => `<div class="bubble ${m.sender_role === "staff" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>তুমি</small>` : `<small>গ্রাহক</small>`}${m.image_url ? `<a href="${esc(m.image_url)}" target="_blank" rel="noopener"><img src="${esc(m.image_url)}" alt="ছবি" loading="lazy" style="display:block;max-width:100%;border-radius:12px;margin-bottom:6px"></a>` : ""}${m.image_url && m.body === "ছবি" ? "" : esc(m.body)}</div>`).join("")
     : `<p class="muted">এখনো কোনো বার্তা নেই।</p>`;
   box.scrollTop = box.scrollHeight;
 }
@@ -596,7 +596,7 @@ async function savePayment(form){
 document.body.addEventListener("click", async e => {
   const thread = e.target.closest("[data-thread]");
   if (thread && SS.view === "chat"){
-    SS.thread = { id: thread.dataset.thread, customer_id: thread.dataset.cust };
+    SS.thread = { id: thread.dataset.thread, customer_id: thread.dataset.cust, name: thread.dataset.name };
     return go("chat");
   }
   const t = e.target.closest("button[data-tab],button[data-act],button[data-mode]");

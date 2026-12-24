@@ -103,7 +103,18 @@ async function loadThread(){
   S.thread = t;
   await loadMsgs();
 }
+// লগইন ছাড়া গ্রাহকের জন্য এই ব্রাউজারের আলাদা টোকেন
+function guestToken(){
+  let t = localStorage.getItem("ro_guest");
+  if (!t){ t = crypto.randomUUID(); localStorage.setItem("ro_guest", t); }
+  return t;
+}
 async function loadMsgs(){
+  if (!S.me){
+    const { data, error } = await sb.rpc("guest_chat_messages", { p_token: guestToken() });
+    if (!error) S.msgs = data || [];
+    return;
+  }
   if (!S.thread) return;
   const { data } = await sb.from("chat_messages").select("*").eq("thread_id", S.thread.id).order("created_at");
   S.msgs = data || [];
@@ -124,8 +135,8 @@ async function go(v){
   if (S.chatTimer && v !== "chat"){ clearInterval(S.chatTimer); S.chatTimer = null; }
   if (v === "orders") await loadOrders().catch(() => {});
   if (v === "cart") await loadPay();
-  if (v === "chat" && S.me){
-    await loadThread();
+  if (v === "chat"){
+    if (S.me) await loadThread(); else await loadMsgs();
     if (!S.chatTimer) S.chatTimer = setInterval(async () => { if (S.view === "chat"){ await loadMsgs(); paintChat(); } }, 6000);
   }
   render();
@@ -491,32 +502,28 @@ function botReply(text){
   return "ধন্যবাদ। আমাদের স্টাফ শীঘ্রই উত্তর দেবে। জরুরি হলে WhatsApp বা ফোনে যোগাযোগ করো।";
 }
 function viewChat(){
-  if (!S.me) return `<div class="auth"><div class="card stack">
-    <h3>চ্যাট করতে লগইন করো</h3>
-    <p class="muted" style="margin:0">চ্যাটে আমরা তোমার বার্তার উত্তর একই জায়গায় দিতে পারি। অর্ডার ছাড়াও কেনাকাটা করা যায়। চ্যাট লাগলে শুধু লগইন করো।</p>
-    <button class="btn block" data-v="account">লগইন / অ্যাকাউন্ট খোলো</button>
-    ${contactRow()}
-  </div></div>`;
+  const imgBtn = S.me
+    ? `<label class="btn ghost" style="cursor:pointer;display:inline-flex;align-items:center;padding:10px 12px">ছবি<input type="file" id="chatimg" accept="image/jpeg,image/png,image/webp" hidden></label>`
+    : `<button type="button" class="btn ghost" data-v="account" title="ছবি পাঠাতে লগইন করো">ছবি</button>`;
+  const note = S.me
+    ? `<p class="muted" style="font-size:12px;margin:10px 0 0">তোমার অ্যাকাউন্ট দিয়ে চ্যাট চলছে। ছবি পাঠাতে পারবে। স্টাফের উত্তর এই চ্যাটেই আসবে।</p>`
+    : `<p class="muted" style="font-size:12px;margin:10px 0 0">লগইন ছাড়াই চ্যাট করা যাচ্ছে। ছবি পাঠাতে <b>লগইন</b> করো। সহায়ক উত্তর তাৎক্ষণিক, স্টাফের উত্তর এই চ্যাটেই আসবে।</p>`;
   return `<div class="section-title"><h2>আমাদের সাথে চ্যাট</h2></div>
     <div class="card">
       <div class="chatbox" id="chatbox"></div>
       <form id="chatform" class="chatform">
+        ${imgBtn}
         <textarea name="body" rows="1" placeholder="বার্তা লেখো…" maxlength="2000" required></textarea>
         <button class="btn">পাঠাও</button>
       </form>
-      <p class="muted" style="font-size:12px;margin:10px 0 0">সহায়ক উত্তর তাৎক্ষণিক। স্টাফের উত্তর এই চ্যাটেই আসবে।</p>
+      ${note}
     </div>
     <div style="margin-top:14px">${contactRow()}</div>`;
-}
-// স্টাফ বা সেলার গত ২৪ ঘণ্টায় উত্তর দিয়ে থাকলে সহায়ক বট চুপ থাকবে
-function staffReplied(){
-  const since = Date.now() - 24 * 60 * 60 * 1000;
-  return S.msgs.some(m => m.sender_role === "staff" && new Date(m.created_at).getTime() > since);
 }
 function paintChat(){
   const box = $("#chatbox");
   if (!box) return;
-  const items = S.msgs.map(m => `<div class="bubble ${m.sender_role === "customer" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>স্টাফ</small>` : ""}${esc(m.body)}</div>`).join("");
+  const items = S.msgs.map(m => `<div class="bubble ${m.sender_role === "customer" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>স্টাফ</small>` : ""}${m.image_url ? `<a href="${esc(m.image_url)}" target="_blank" rel="noopener"><img src="${esc(m.image_url)}" alt="ছবি" loading="lazy" style="display:block;max-width:100%;border-radius:12px;margin-bottom:6px"></a>` : ""}${m.image_url && m.body === "ছবি" ? "" : esc(m.body)}</div>`).join("");
   box.innerHTML = (S.msgs.length ? items : `<div class="bubble bot"><small>সহায়ক</small>স্বাগতম! তোমার প্রশ্ন লেখো।</div>`) + (!staffReplied() ? (S.botLocal || []) : []).map(b => `<div class="bubble bot"><small>সহায়ক</small>${esc(b)}</div>`).join("");
   box.scrollTop = box.scrollHeight;
 }
@@ -524,10 +531,33 @@ async function sendChat(form){
   const body = new FormData(form).get("body").trim();
   if (!body) return;
   form.reset();
-  const { error } = await sb.from("chat_messages").insert({ thread_id: S.thread.id, sender_id: S.user.id, sender_role: "customer", body });
-  if (error) return toast(error.message, "bad");
+  if (S.me){
+    if (!S.thread) return toast("চ্যাট লোড হয়নি, আবার চেষ্টা করো", "bad");
+    const { error } = await sb.from("chat_messages").insert({ thread_id: S.thread.id, sender_id: S.user.id, sender_role: "customer", body });
+    if (error) return toast(error.message, "bad");
+  } else {
+    const { error } = await sb.rpc("guest_chat_send", { p_token: guestToken(), p_name: "", p_body: body });
+    if (error) return toast(error.message, "bad");
+  }
   await loadMsgs();
   S.botLocal = staffReplied() ? [] : [botReply(body)];
+  paintChat();
+}
+
+// শুধু লগইন করা গ্রাহক চ্যাটে ছবি পাঠাতে পারবে
+async function sendChatImage(file){
+  if (!file) return;
+  if (!S.me || !S.user || !S.thread) return toast("ছবি পাঠাতে লগইন করো", "bad");
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast("শুধু JPG, PNG বা WebP ছবি দাও", "bad");
+  if (file.size > 5 * 1024 * 1024) return toast("ছবি ৫ MB এর বেশি হতে পারবে না", "bad");
+  const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[file.type];
+  const path = `${S.user.id}/${Date.now()}.${ext}`;
+  const up = await sb.storage.from("chat-images").upload(path, file, { contentType: file.type, upsert: false });
+  if (up.error) return toast(up.error.message, "bad");
+  const url = sb.storage.from("chat-images").getPublicUrl(path).data.publicUrl;
+  const { error } = await sb.from("chat_messages").insert({ thread_id: S.thread.id, sender_id: S.user.id, sender_role: "customer", body: "ছবি", image_url: url });
+  if (error) return toast(error.message, "bad");
+  await loadMsgs();
   paintChat();
 }
 
@@ -634,6 +664,11 @@ $("#app").addEventListener("input", e => {
   if (e.target.id === "sq"){ S.q = e.target.value.trim().toLowerCase(); paintGrid(); }
 });
 $("#app").addEventListener("change", e => {
+  if (e.target.id === "chatimg"){
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    return sendChatImage(f);
+  }
   if (e.target.name === "pm"){
     readDraft();
     S.payPick = e.target.value;
