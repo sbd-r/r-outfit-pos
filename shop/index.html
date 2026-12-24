@@ -22,6 +22,14 @@
   .bubble small{display:block;font-size:11px;opacity:.7;margin-bottom:3px}
   .chatform{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
   .chatform textarea{resize:none;min-height:44px;max-height:120px}
+  .theme-chip{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:8px 14px;border-radius:999px;border:1px solid var(--line-2);background:var(--panel);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+  .theme-chip span{width:14px;height:14px;border-radius:50%;display:inline-block}
+  .theme-chip.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+  .rate{font-size:12.5px;color:var(--gold-2)}
+  .rate span{color:var(--muted)}
+  .tag{align-self:flex-start;font-size:11px;padding:3px 8px}
+  .review{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+  .review .who{font-size:12px;color:var(--muted);margin-bottom:4px}
   .contact{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 18px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -42,7 +50,7 @@ const S = {
   view: "shop",
   user: null, me: null, staffOnly: false, recovery: false,
   products: [], offers: [], pay: [], payPick: null, orders: null,
-  settings: {}, thread: null, msgs: [], chatTimer: null,
+  settings: {}, thread: null, msgs: [], chatTimer: null, stats: {}, ratings: {}, trending: [], bestsellers: [],
   cat: "all", q: "", authMode: "login",
   cart: loadJSON("ro_cart", []),
   track: loadJSON("ro_track", []),
@@ -69,6 +77,102 @@ async function refreshMe(){
     else S.staffOnly = true;
   }
 }
+// ---- থিম (শুধু এই ব্রাউজারে মনে থাকে) ----
+const THEMES = {
+  gold:     { name: "সোনালি কালো", swatch: "#d4af5a", vars: {} },
+  midnight: { name: "মধ্যরাত নীল", swatch: "#c9d6ea", vars: { "--bg":"#070b14","--panel":"#0e1526","--panel-2":"#141d33","--line":"#1f2a44","--line-2":"#2a3857","--text":"#eef3ff","--muted":"#93a0b8","--gold":"#c9d6ea","--gold-2":"#e8f0ff","--gold-3":"#7a8aa6","--gold-grad":"linear-gradient(135deg,#f4f8ff 0%,#c9d6ea 48%,#7a8aa6 100%)" } },
+  emerald:  { name: "পান্না সবুজ", swatch: "#39c99a", vars: { "--bg":"#06110d","--panel":"#0c1b16","--panel-2":"#112620","--line":"#1d3a31","--line-2":"#2a4f43","--text":"#eefaf4","--muted":"#94b8a8","--gold":"#39c99a","--gold-2":"#9ff0cf","--gold-3":"#1f8a68","--gold-grad":"linear-gradient(135deg,#b5f5dc 0%,#39c99a 48%,#1f8a68 100%)" } },
+  rose:     { name: "গোলাপি রোজ", swatch: "#e0a0a8", vars: { "--bg":"#120809","--panel":"#1c0f11","--panel-2":"#241417","--line":"#3a2024","--line-2":"#4d2b31","--text":"#fdf1f2","--muted":"#b8979b","--gold":"#e0a0a8","--gold-2":"#f7d3d8","--gold-3":"#9a5a63","--gold-grad":"linear-gradient(135deg,#f7d3d8 0%,#e0a0a8 48%,#9a5a63 100%)" } },
+};
+const THEME_VARS = ["--bg","--panel","--panel-2","--line","--line-2","--text","--muted","--gold","--gold-2","--gold-3","--gold-grad"];
+function applyTheme(){
+  const key = localStorage.getItem("ro_theme") || "gold";
+  const th = THEMES[key] || THEMES.gold;
+  const root = document.documentElement.style;
+  THEME_VARS.forEach(v => root.removeProperty(v));
+  Object.entries(th.vars).forEach(([k, v]) => root.setProperty(k, v));
+}
+function themeStrip(){
+  const cur = localStorage.getItem("ro_theme") || "gold";
+  return `<div class="section-title"><h3>থিম বেছে নাও</h3></div>
+  <div class="row" style="flex-wrap:nowrap;overflow-x:auto;gap:10px;margin-bottom:18px">
+    ${Object.entries(THEMES).map(([k, t]) => `<button class="theme-chip ${cur === k ? "on" : ""}" data-theme="${k}"><span style="background:${t.swatch}"></span>${t.name}</button>`).join("")}
+  </div>`;
+}
+
+// ---- বিক্রি, ট্রেন্ডিং ও রেটিং ----
+async function loadStats(){
+  const [st, rt] = await Promise.all([ sb.from("product_stats").select("*"), sb.from("product_ratings").select("*") ]);
+  S.stats = Object.fromEntries((st.data || []).map(r => [r.product_id, r]));
+  S.ratings = Object.fromEntries((rt.data || []).map(r => [r.product_id, r]));
+  const rows = S.products.map(p => ({ id: p.id, t7: S.stats[p.id]?.units_7d || 0, tot: S.stats[p.id]?.units_total || 0 }));
+  S.trending = rows.filter(x => x.t7 > 0).sort((a, b) => b.t7 - a.t7).slice(0, 6).map(x => x.id);
+  S.bestsellers = rows.filter(x => x.tot > 0).sort((a, b) => b.tot - a.tot).slice(0, 6).map(x => x.id);
+}
+function starsText(avg){
+  const n = Math.round(Number(avg) || 0);
+  return "★".repeat(n) + "☆".repeat(5 - n);
+}
+function rowSection(title, ids){
+  const list = ids.map(id => S.products.find(p => p.id === id)).filter(Boolean);
+  if (!list.length) return "";
+  return `<div class="section-title"><h3>${title}</h3></div>
+  <div class="row" style="flex-wrap:nowrap;overflow-x:auto;gap:12px;margin-bottom:18px">
+    ${list.map(p => `<div style="flex:0 0 170px;display:flex">${productCard(p)}</div>`).join("")}
+  </div>`;
+}
+async function openProduct(id){
+  const p = S.products.find(x => x.id === id);
+  if (!p) return;
+  const [rv, mineQ] = await Promise.all([
+    sb.from("product_reviews_public").select("*").eq("product_id", id).order("created_at", { ascending: false }).limit(30),
+    S.me ? sb.from("product_reviews").select("*").eq("product_id", id).eq("customer_id", S.user.id).maybeSingle() : Promise.resolve({ data: null })
+  ]);
+  const reviews = rv.data || [];
+  const mine = mineQ.data;
+  const rt = S.ratings[id];
+  const form = S.me
+    ? `<form id="ratingform" class="stack" style="margin-top:12px">
+         <label>তোমার রেটিং</label>
+         <select name="rating" required>
+           <option value="">বেছে নাও</option>
+           ${[5,4,3,2,1].map(n => `<option value="${n}" ${mine?.rating === n ? "selected" : ""}>${"★".repeat(n)} (${n})</option>`).join("")}
+         </select>
+         <label>মন্তব্য (ঐচ্ছিক)</label>
+         <textarea name="comment" rows="2" maxlength="500" placeholder="প্রোডাক্টটি কেমন লাগলো?">${esc(mine?.comment || "")}</textarea>
+         <button class="btn block">রেটিং সেভ করো</button>
+         <p class="muted" style="font-size:12px;margin:0">শুধু যে প্রোডাক্ট কনফার্ম হওয়া অর্ডারে কেনা হয়েছে সেটিতেই রেটিং দেওয়া যাবে।</p>
+       </form>`
+    : `<p class="muted" style="font-size:13px;margin:12px 0 0">রেটিং দিতে লগইন করো।</p>`;
+  openSheet(`<div class="card flat" style="margin:0">
+    <div style="display:flex;gap:12px;align-items:center">
+      <div style="width:84px;height:84px;border-radius:14px;overflow:hidden;background:#0e0e11;flex:0 0 auto;display:grid;place-items:center">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<span style="color:#3c3930;font-size:30px;font-weight:700">${esc((p.name || "?").charAt(0))}</span>`}</div>
+      <div><h3 style="margin:0">${esc(p.name)}</h3><div class="price" style="font-weight:700;color:var(--gold-2)">${money(p.sell_price)}</div>
+        <div class="rate">${rt ? `${starsText(rt.avg_rating)} ${rt.avg_rating} <span>(${rt.rating_count} টি রেটিং)</span>` : `<span>এখনো কোনো রেটিং নেই</span>`}</div></div>
+    </div>
+    <div style="margin-top:14px">${reviews.length ? reviews.map(r => `<div class="review"><div class="who">${esc(r.reviewer_name)} · <span class="rate">${starsText(r.rating)}</span></div>${r.comment ? esc(r.comment) : ""}</div>`).join("") : `<p class="muted" style="font-size:13px">রিভিউ এখনো নেই।</p>`}</div>
+    ${form}
+    <button class="btn ghost block" style="margin-top:10px" onclick="closeSheet()">বন্ধ করো</button>
+  </div>`);
+  $("#ratingform")?.addEventListener("submit", e => { e.preventDefault(); saveRating(e.target, id); });
+}
+async function saveRating(form, pid){
+  const fd = new FormData(form);
+  const rating = Number(fd.get("rating"));
+  if (!rating) return toast("রেটিং বেছে নাও", "bad");
+  const comment = String(fd.get("comment") || "").trim().slice(0, 500) || null;
+  const { error } = await sb.from("product_reviews").upsert({
+    product_id: pid, customer_id: S.user.id, reviewer_name: S.me?.full_name || "গ্রাহক",
+    rating, comment, updated_at: new Date().toISOString()
+  }, { onConflict: "product_id,customer_id" });
+  if (error){
+    return toast(/row-level|policy/i.test(error.message) ? "এই প্রোডাক্ট কিনে থাকলে রেটিং দেওয়া যাবে" : error.message, "bad");
+  }
+  toast("রেটিং সেভ হয়েছে");
+  await loadStats();
+  openProduct(pid);
+}
+
 async function loadShop(){
   const { data, error } = await sb.from("shop_products").select("*").order("name");
   if (error) return toast("প্রোডাক্ট আনা যায়নি: " + error.message, "bad");
@@ -175,10 +279,13 @@ function productCard(p){
   return `<div class="pcard">
     <div class="img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : esc((p.name || "?").charAt(0))}</div>
     <div class="body">
+      ${S.bestsellers.includes(p.id) ? `<span class="badge gold tag">বেস্ট সেলার</span>` : S.trending.includes(p.id) ? `<span class="badge gold tag">ট্রেন্ডিং</span>` : ""}
       <div class="name">${esc(p.name)}</div>
       <div class="cat">${esc(p.category || "")}</div>
       <div class="price">${money(p.sell_price)}</div>
+      ${S.ratings[p.id] ? `<div class="rate">${starsText(S.ratings[p.id].avg_rating)} <span>${S.ratings[p.id].avg_rating} (${S.ratings[p.id].rating_count})</span></div>` : ""}
       ${p.stock <= 3 ? `<div class="stock-low">আর ${p.stock} টি বাকি</div>` : ""}
+      <button class="btn ghost sm" style="margin-top:6px" data-open="${p.id}">বিস্তারিত ও রেটিং</button>
     </div>
     <button class="btn sm add" data-add="${p.id}" ${inCart >= p.stock ? "disabled" : ""}>${inCart ? `কার্টে আছে (${inCart})` : "কার্টে যোগ করো"}</button>
   </div>`;
@@ -257,7 +364,10 @@ function viewShop(){
   return `
   <div class="hero"><img src="../logo.png" alt="R-OUTFIT" style="width:min(240px,60vw)"></div>
   ${contactRow()}
+  ${themeStrip()}
   ${offersHTML()}
+  ${rowSection("ট্রেন্ডিং এখন", S.trending)}
+  ${rowSection("সবচেয়ে বেশি বিক্রিত", S.bestsellers)}
   <div class="section-title"><h2>আমাদের কালেকশন</h2><span class="muted" style="font-size:13px">${S.products.length} টি প্রোডাক্ট</span></div>
   <div class="toolbar"><input class="search" id="sq" placeholder="প্রোডাক্ট খোঁজো…" value="${esc(S.q)}"></div>
   <div class="row" style="margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto">
@@ -641,6 +751,8 @@ $("#app").addEventListener("click", e => {
   const t = e.target.closest("button,[data-copy]");
   if (!t) return;
   const d = t.dataset;
+  if (d.theme){ localStorage.setItem("ro_theme", d.theme); applyTheme(); return render(); }
+  if (d.open) return openProduct(d.open);
   if (d.add) return addToCart(d.add);
   if (d.offer){
     const p = S.products.find(x => x.id === d.offer);
@@ -701,7 +813,9 @@ async function doTrack(form){
 (async function init(){
   S.recovery = isRecoveryLink();
   await refreshMe();
+  applyTheme();
   await Promise.all([loadShop(), loadPay(), loadSettings(), loadOffers()]);
+  await loadStats().catch(() => {});
   render();
   setTimeout(offerPopup, 900);
 })();
