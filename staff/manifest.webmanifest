@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "R-OUTFIT স্টাফ",
+  "short_name": "স্টাফ",
+  "description": "R-OUTFIT মালিক ও সেলারের জন্য: বিক্রি, অর্ডার, চ্যাট ও হিসাব",
+  "lang": "bn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
