@@ -70,8 +70,23 @@ function setWho(html){ $("#who").innerHTML=html; }
 
 async function init(){
   const {data:{session}}=await sb.auth.getSession();
+  if(location.hash.includes("type=recovery") && session) return showNewPassword();
   if(!session) return showStore();
   await loadMe();
+}
+
+function showNewPassword(){
+  setWho("");
+  $("#app").innerHTML=`<div class="card" style="max-width:420px;margin:30px auto"><h3>নতুন পাসওয়ার্ড দাও</h3>
+    <form id="np"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
+    <p></p><button type="submit">সেভ করো</button><span id="err" class="msg" style="display:none"></span></form></div>`;
+  $("#np").onsubmit=async e=>{
+    e.preventDefault();
+    const r=await sb.auth.updateUser({password:new FormData(e.target).get("pw")});
+    if(r.error) return showErr(r.error.message);
+    history.replaceState(null,"",location.pathname);
+    loadMe();
+  };
 }
 
 async function loadMe(){
@@ -113,9 +128,16 @@ function showAuth(mode){
       <label>পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
       <p></p>
       <button type="submit">${mode==='login'?'লগইন':'অ্যাকাউন্ট খুলুন'}</button>
+      ${mode==='login'?'<p><button type="button" class="ghost" id="forgot">পাসওয়ার্ড ভুলে গেছি?</button></p>':''}
       <span id="err" class="msg" style="display:none"></span>
     </form>
   </div>`;
+  if(mode==="login") $("#forgot").onclick=async()=>{
+    const email=$("#af").elements.email.value.trim();
+    if(!email) return showErr("আগে ইমেইল লেখো");
+    const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});
+    showErr(r.error?r.error.message:"পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে।");
+  };
   $("#tl").onclick=()=>showAuth("login");
   $("#ts").onclick=()=>showAuth("signup");
   $("#af").onsubmit=async e=>{
