@@ -191,6 +191,46 @@ function offerCard(o){
     </div>
   </div>`;
 }
+function popCard(o){
+  const p = S.products.find(x => x.id === o.product_id);
+  const img = p?.image_url;
+  return `<div class="card flat" style="display:flex;gap:14px;align-items:center;padding:12px">
+    <div style="position:relative;width:96px;height:96px;flex:0 0 96px;border-radius:12px;overflow:hidden;background:#0e0e11">
+      ${img ? `<img src="${esc(img)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` : ""}
+      ${o.discount_percent ? `<span class="badge gold" style="position:absolute;bottom:6px;left:6px;font-size:12px">-${Number(o.discount_percent)}%</span>` : ""}
+    </div>
+    <div class="grow" style="min-width:0">
+      <div class="gold" style="font-size:12.5px">${esc(o.title)}</div>
+      <div style="font-weight:600;margin:2px 0">${esc(p?.name || "")}</div>
+      ${p ? `<div class="muted" style="font-size:13px">${money(p.sell_price)}</div>
+        <button class="btn sm" style="margin-top:8px" data-pop-product="${p.id}">প্রোডাক্ট দেখো</button>` : ""}
+    </div>
+  </div>`;
+}
+function offerPopup(){
+  if (S.view !== "shop") return;
+  const seen = loadJSON("ro_seen_offers", []);
+  const fresh = S.offers.filter(o => !seen.includes(o.id));
+  if (!fresh.length) return;
+  saveJSON("ro_seen_offers", [...seen, ...fresh.map(o => o.id)]);
+  const el = openSheet(`
+    <button class="btn ghost sm" style="float:right" data-popclose>বন্ধ করো</button>
+    <div class="gold" style="letter-spacing:.2em;font-size:12px;text-transform:uppercase">বিশেষ অফার</div>
+    <h2 style="margin:6px 0 14px">${fresh.length === 1 ? esc(fresh[0].title) : "নতুন অফারসমূহ"}</h2>
+    <div class="stack">${fresh.map(popCard).join("")}</div>
+    <button class="btn block" style="margin-top:16px" data-popclose>ঠিক আছে</button>`);
+  el.addEventListener("click", e => {
+    const b = e.target.closest("[data-popclose],[data-pop-product]");
+    if (!b) return;
+    if (b.dataset.popProduct){
+      const p = S.products.find(x => x.id === b.dataset.popProduct);
+      closeSheet();
+      if (p){ S.q = p.name.toLowerCase(); S.cat = "all"; render(); }
+      return;
+    }
+    closeSheet();
+  });
+}
 function offersHTML(){
   if (!S.offers.length) return "";
   return `<div class="section-title"><h3>অফার</h3></div>
@@ -543,6 +583,7 @@ async function doTrack(form){
   await refreshMe();
   await Promise.all([loadShop(), loadPay(), loadSettings(), loadOffers()]);
   render();
+  setTimeout(offerPopup, 900);
 })();
 </script>
 </body>
