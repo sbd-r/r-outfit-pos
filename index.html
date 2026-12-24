@@ -2,590 +2,380 @@
 <html lang="bn">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>R-OUTFIT POS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>R-OUTFIT — Make yourself stylish</title>
 <link rel="icon" href="icon.png">
-<meta name="theme-color" content="#121317">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>@media(max-width:760px){.desk-tabs{display:none}}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<style>
-:root{--ink:#121317;--paper:#f5f2ec;--card:#fffdf8;--line:#e2dccf;--accent:#b8923a;--gold:#c9a445;--muted:#7a7468;--ok:#2f6b4f;--warn:#9a6a12}
-*{box-sizing:border-box}
-body{margin:0;font-family:system-ui,"Noto Sans Bengali",sans-serif;background:var(--paper);color:var(--ink);font-size:15px}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;background:var(--ink);color:#f4efe4;border-bottom:2px solid var(--gold);position:sticky;top:0;z-index:5}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.14em}
-.brand img{height:44px;width:auto;display:block}
-.brand span{color:var(--gold)}
-header .pill{background:#2a2b31;color:#f4efe4}
-header button.ghost{color:#f4efe4;border-color:#c9a445}
-.navbar{display:flex;gap:6px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line)}
-button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;padding:8px 14px;border-radius:6px;cursor:pointer}
-button.ghost{background:transparent;color:var(--ink)}
-button.danger{background:transparent;color:#a33;border-color:#a33}
-button:disabled{opacity:.45;cursor:default}
-input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;width:100%}
-label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
-main{padding:18px;max-width:1100px;margin:auto}
-.grid{display:grid;gap:12px}
-.g2{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.stat b{display:block;font-size:22px;margin-top:4px}
-.tbl-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:var(--card)}
-th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
-th{color:var(--muted);font-weight:600;font-size:12px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eee}
-.pill.ok{background:#dbeee4;color:var(--ok)}
-.pill.warn{background:#f6ebcf;color:var(--warn)}
-.msg{display:block;padding:10px;border-radius:6px;margin:10px 0;background:#f3e4df;color:#6b2a1b}
-.muted{color:var(--muted)}
-.pos{display:grid;grid-template-columns:1fr 340px;gap:14px;align-items:start}
-@media(max-width:760px){.pos{grid-template-columns:1fr}}
-.grid-p{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.prod{cursor:pointer;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:12px}
-.prod small{color:var(--muted);display:block;margin-top:4px}
-.cart-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)}
-.total{font-size:20px;font-weight:700}
-</style>
 </head>
-<body>
-<header><div class="brand"><img src="icon.png" alt="" style="height:44px;width:auto"><span>R-OUTFIT</span></div><div id="who" class="row"></div></header>
-<main id="app">লোড হচ্ছে…</main>
+<body class="has-bottombar">
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="icon.png" alt=""><b><span>R-OUTFIT</span></b></a>
+  <div class="who" id="who"></div>
+</header>
+<nav class="tabs desk-tabs" id="desktabs" style="padding:12px 18px 0;margin:0;max-width:1180px;margin-left:auto;margin-right:auto"></nav>
+<main class="main" id="app"><div class="empty">লোড হচ্ছে…</div></main>
+<nav class="bottombar" id="bottombar"></nav>
+
+<script src="common.js"></script>
 <script>
-const SB_URL="https://bojrytpnbazjjllqtiev.supabase.co";
-const SB_KEY="sb_publishable_pS2pr9skVja4ZB6yz1w0fQ_XTUEF-dy";
-const sb=window.supabase.createClient(SB_URL,SB_KEY);
+const S = {
+  view: "shop",
+  user: null,      // auth user
+  me: null,        // customer profile (only when role = customer)
+  staffOnly: false,
+  recovery: false,
+  products: [],
+  pay: [],
+  payPick: null,
+  orders: null,
+  cat: "all",
+  q: "",
+  authMode: "login",
+  cart: loadCart(),
+};
 
-let me=null;
-let cart=[];
-let products=[];
+function loadCart(){ try { return JSON.parse(localStorage.getItem("ro_cart") || "[]"); } catch { return []; } }
+function saveCart(){ try { localStorage.setItem("ro_cart", JSON.stringify(S.cart)); } catch {} }
+const cartQty = () => S.cart.reduce((s, l) => s + l.qty, 0);
+const niceErr = m => /invalid login/i.test(m) ? "ইমেইল বা পাসওয়ার্ড ভুল" : /already registered|already been registered/i.test(m) ? "এই ইমেইলে আগে অ্যাকাউন্ট খোলা আছে" : /least 8|at least/i.test(m) ? "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে" : m;
 
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const PAY_BN={cash:"ক্যাশ",bkash:"bKash",nagad:"Nagad",card:"কার্ড",online:"অনলাইন"};
-const money=n=>"৳"+Number(n||0).toLocaleString("en-US",{maximumFractionDigits:2});
-const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.toISOString()};
-const monthStart=()=>{const d=new Date();d.setDate(1);d.setHours(0,0,0,0);return d.toISOString()};
-const fmtTime=t=>new Date(t).toLocaleString("bn-BD");
-const sum=(a,k)=>(a||[]).reduce((s,x)=>s+Number(x[k]||0),0);
-
-function setWho(html){ $("#who").innerHTML=html; }
-
-async function init(){
-  const {data:{session}}=await sb.auth.getSession();
-  if(location.hash.includes("type=recovery") && session) return showNewPassword();
-  if(!session) return showStore();
-  await loadMe();
-}
-
-function showNewPassword(){
-  setWho("");
-  $("#app").innerHTML=`<div class="card" style="max-width:420px;margin:30px auto"><h3>নতুন পাসওয়ার্ড দাও</h3>
-    <form id="np"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
-    <p></p><button type="submit">সেভ করো</button><span id="err" class="msg" style="display:none"></span></form></div>`;
-  $("#np").onsubmit=async e=>{
-    e.preventDefault();
-    const r=await sb.auth.updateUser({password:new FormData(e.target).get("pw")});
-    if(r.error) return showErr(r.error.message);
-    history.replaceState(null,"",location.pathname);
-    loadMe();
-  };
-}
-
-async function loadMe(){
-  const {data:{user}}=await sb.auth.getUser();
-  if(!user) return showAuth("login");
-  const {data,error}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
-  if(error||!data){
-    $("#app").innerHTML=`<div class="card" style="max-width:520px;margin:30px auto"><p>প্রোফাইল পাওয়া যায়নি। মালিককে জানাও।</p><button class="ghost" id="out">বের হও</button></div>`;
-    $("#out").onclick=signOut;
-    return;
+/* ---------- data ---------- */
+async function refreshMe(){
+  const { data: { session } } = await sb.auth.getSession();
+  S.user = session?.user || null;
+  S.me = null; S.staffOnly = false;
+  if (S.user){
+    const { data } = await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle();
+    if (data && data.role === "customer" && data.active) S.me = data;
+    else S.staffOnly = true;
   }
-  me=data;
-  setWho(`<span>${esc(me.full_name)}</span><span class="pill">${me.role==="owner"?"মালিক":"সেলার"}</span><button class="ghost" id="out">বের হও</button>`);
-  $("#out").onclick=signOut;
-  if(!me.active) return showPending();
-  if(me.role==="owner") return ownerApp();
-  sellerApp();
+}
+async function loadShop(){
+  const { data, error } = await sb.from("shop_products").select("*").order("name");
+  if (error) { toast("প্রোডাক্ট আনা যায়নি: " + error.message, "bad"); return; }
+  S.products = data || [];
+  S.cart = S.cart.filter(l => S.products.some(p => p.id === l.id));
+  saveCart();
+}
+async function loadPay(){
+  const { data } = await sb.from("payment_methods").select("id,kind,number,account_name").eq("active", true).order("created_at");
+  S.pay = data || [];
+  if (!S.pay.find(m => m.id === S.payPick)) S.payPick = S.pay[0]?.id || null;
+}
+async function loadOrders(){
+  const { data } = await sb.from("online_orders").select("*").order("created_at", { ascending: false });
+  S.orders = data || [];
+}
+
+/* ---------- chrome ---------- */
+function renderChrome(){
+  const tabs = [["shop","কালেকশন"],["cart","কার্ট"],["orders","অর্ডার"],["account", S.me ? "আমার" : "লগইন"]];
+  const label = (k, l) => `${l}${k === "cart" && cartQty() ? ` (${cartQty()})` : ""}`;
+  $("#desktabs").innerHTML = tabs.map(([k, l]) => `<button class="tab ${S.view === k ? "on" : ""}" data-v="${k}">${label(k, l)}</button>`).join("");
+  $("#bottombar").innerHTML = tabs.map(([k, l]) => `<button data-v="${k}" class="${S.view === k ? "on" : ""}">${l}${k === "cart" && cartQty() ? `<span class="dot">${cartQty()}</span>` : ""}</button>`).join("");
+  $("#who").innerHTML = S.me ? `<span>${esc(S.me.full_name)}</span>` : "";
+  $$("#desktabs [data-v], #bottombar [data-v]").forEach(b => b.onclick = () => go(b.dataset.v));
+}
+
+async function go(v){
+  S.view = v;
+  if (v === "orders" && S.me) await loadOrders();
+  if (v === "cart") await loadPay();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function render(){
+  renderChrome();
+  const app = $("#app");
+  if (S.view === "shop") app.innerHTML = viewShop();
+  else if (S.view === "cart") app.innerHTML = viewCart();
+  else if (S.view === "orders") app.innerHTML = viewOrders();
+  else app.innerHTML = viewAccount();
+  if (S.view === "shop") paintGrid();
+}
+
+/* ---------- shop ---------- */
+function filtered(){
+  return S.products.filter(p =>
+    (S.cat === "all" || p.category === S.cat) &&
+    (!S.q || (p.name + " " + (p.sku || "")).toLowerCase().includes(S.q)));
+}
+function productCard(p){
+  const inCart = S.cart.find(l => l.id === p.id)?.qty || 0;
+  return `<div class="pcard">
+    <div class="img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : esc((p.name || "?").charAt(0))}</div>
+    <div class="body">
+      <div class="name">${esc(p.name)}</div>
+      <div class="cat">${esc(p.category || "")}</div>
+      <div class="price">${money(p.sell_price)}</div>
+      ${p.stock <= 3 ? `<div class="stock-low">আর ${p.stock} টি বাকি</div>` : ""}
+    </div>
+    <button class="btn sm add" data-add="${p.id}" ${inCart >= p.stock ? "disabled" : ""}>${inCart ? `কার্টে আছে (${inCart})` : "কার্টে যোগ করো"}</button>
+  </div>`;
+}
+function paintGrid(){
+  const list = filtered();
+  $("#grid").innerHTML = list.length ? list.map(productCard).join("")
+    : `<div class="empty" style="grid-column:1/-1">কোনো প্রোডাক্ট পাওয়া যায়নি</div>`;
+}
+function viewShop(){
+  const cats = [...new Set(S.products.map(p => p.category).filter(Boolean))];
+  return `
+  <div class="hero"><img src="logo.png" alt="R-OUTFIT" style="width:min(240px,60vw)"></div>
+  <div class="section-title"><h2>আমাদের কালেকশন</h2><span class="muted" style="font-size:13px">${S.products.length} টি প্রোডাক্ট</span></div>
+  <div class="toolbar"><input class="search" id="sq" placeholder="প্রোডাক্ট খোঁজো…" value="${esc(S.q)}"></div>
+  <div class="row" style="margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto">
+    ${["all", ...cats].map(c => `<button class="tab ${S.cat === c ? "on" : ""}" data-cat="${esc(c)}">${c === "all" ? "সব" : esc(c)}</button>`).join("")}
+  </div>
+  <div class="pgrid" id="grid"></div>`;
+}
+
+function addToCart(id){
+  const p = S.products.find(x => x.id === id);
+  if (!p) return;
+  const l = S.cart.find(x => x.id === id);
+  const next = (l ? l.qty : 0) + 1;
+  if (next > p.stock) return toast("এর বেশি স্টক নেই", "bad");
+  if (l) l.qty = next; else S.cart.push({ id, qty: 1 });
+  saveCart();
+  toast(`${p.name} কার্টে যোগ হয়েছে`);
+  render();
+}
+function changeQty(id, d){
+  const l = S.cart.find(x => x.id === id);
+  const p = S.products.find(x => x.id === id);
+  if (!l || !p) return;
+  const q = l.qty + d;
+  if (q <= 0) S.cart = S.cart.filter(x => x.id !== id);
+  else if (q > p.stock) return toast("এর বেশি স্টক নেই", "bad");
+  else l.qty = q;
+  saveCart();
+  render();
+}
+
+/* ---------- cart & checkout ---------- */
+function cartLines(){
+  return S.cart.map(l => ({ ...l, p: S.products.find(x => x.id === l.id) })).filter(l => l.p);
+}
+function viewCart(){
+  const lines = cartLines();
+  if (!lines.length) return `<div class="empty"><h3>কার্ট খালি</h3><p>কালেকশন থেকে প্রোডাক্ট যোগ করো।</p>
+    <button class="btn" style="margin-top:10px" data-v="shop">কালেকশনে যাও</button></div>`;
+  const total = lines.reduce((s, l) => s + l.p.sell_price * l.qty, 0);
+  const items = `<div class="card">
+    <h3>তোমার কার্ট</h3>
+    ${lines.map(l => `<div class="line">
+      <div><div style="font-weight:600">${esc(l.p.name)}</div><div class="muted" style="font-size:13px">${money(l.p.sell_price)} × ${l.qty}</div></div>
+      <div class="row"><div class="qty"><button class="btn ghost sm icon" data-dec="${l.id}">−</button><span>${l.qty}</span><button class="btn ghost sm icon" data-inc="${l.id}">+</button></div>
+      <b style="min-width:80px;text-align:right">${money(l.p.sell_price * l.qty)}</b></div></div>`).join("")}
+    <div class="totalline"><span class="muted">মোট</span><span class="big">${money(total)}</span></div>
+  </div>`;
+  if (!S.me) return `<div class="pos"><div>${items}</div><div class="card stack">
+    <h3>অর্ডার করতে লগইন করো</h3>
+    <p class="muted">অর্ডার ট্র্যাক করতে এবং পেমেন্ট নিশ্চিত করতে গ্রাহক অ্যাকাউন্ট লাগবে।</p>
+    <button class="btn block" data-act="account">লগইন / অ্যাকাউন্ট খোলো</button>
+  </div></div>`;
+
+  const pay = S.pay.length ? S.pay.map(m => `
+    <label class="pay-opt ${S.payPick === m.id ? "active" : ""}">
+      <input type="radio" name="pm" value="${m.id}" ${S.payPick === m.id ? "checked" : ""}>
+      <div class="grow">
+        <div class="row between"><b>${esc(PAY_NAME[m.kind] || m.kind)}</b>${m.account_name ? `<span class="meta">${esc(m.account_name)}</span>` : ""}</div>
+        <div class="num">${esc(m.number)}</div>
+        <button type="button" class="link copy" data-copy="${esc(m.number)}">নম্বর কপি করো</button>
+      </div>
+    </label>`).join("") : `<div class="notice">এখন অনলাইন পেমেন্ট নম্বর নেই। একটু পরে আবার চেষ্টা করো।</div>`;
+
+  const checkout = `<div class="card stack">
+    <h3>অর্ডার নিশ্চিত করো</h3>
+    <div><label>নাম</label><input id="ck_name" value="${esc(S.me.full_name)}"></div>
+    <div class="field-2"><div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX"></div></div>
+    <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2"></textarea></div>
+    <div><label>পেমেন্ট মাধ্যম</label>${pay}</div>
+    <p class="muted" style="font-size:14px">উপরের নম্বরে <b class="gold">${money(total)}</b> পাঠাও, তারপর পাঠানোর ট্রানজেকশন আইডি নিচে লেখো।</p>
+    <div><label>ট্রানজেকশন আইডি</label><input id="ck_txn" placeholder="যেমন 8K3D92LMQ"></div>
+    <button class="btn block" data-act="place" ${S.pay.length ? "" : "disabled"}>অর্ডার পাঠাও · ${money(total)}</button>
+  </div>`;
+  return `<div class="pos"><div>${items}</div><div>${checkout}</div></div>`;
+}
+
+async function placeOrder(){
+  const name = $("#ck_name").value.trim();
+  const phone = $("#ck_phone").value.trim();
+  const addr = $("#ck_addr").value.trim();
+  const txn = $("#ck_txn").value.trim();
+  const picked = S.pay.find(m => m.id === S.payPick);
+  if (!name || !phone || !addr) return toast("নাম, মোবাইল ও ঠিকানা লেখো", "bad");
+  if (!picked) return toast("পেমেন্ট মাধ্যম বাছাই করো", "bad");
+  if (!txn) return toast("ট্রানজেকশন আইডি লেখো", "bad");
+  const btn = document.querySelector('[data-act="place"]');
+  btn.disabled = true;
+  const { error } = await sb.rpc("place_online_order", {
+    p_name: name, p_phone: phone, p_address: addr,
+    p_items: S.cart.map(l => ({ product_id: l.id, qty: l.qty })),
+    p_pay_kind: picked.kind, p_txn: txn
+  });
+  btn.disabled = false;
+  if (error) return toast(error.message, "bad");
+  S.cart = []; saveCart();
+  await loadShop();
+  toast("অর্ডার পাঠানো হয়েছে। আমরা যাচাই করে জানাব।");
+  S.orders = null;
+  go("orders");
+}
+
+/* ---------- orders ---------- */
+function viewOrders(){
+  if (!S.me) return `<div class="empty"><h3>অর্ডার দেখতে লগইন করো</h3>
+    <button class="btn" style="margin-top:10px" data-act="account">লগইন করো</button></div>`;
+  if (!S.orders) return `<div class="empty">লোড হচ্ছে…</div>`;
+  if (!S.orders.length) return `<div class="empty"><h3>এখনো কোনো অর্ডার নেই</h3>
+    <button class="btn" style="margin-top:10px" data-v="shop">কেনাকাটা শুরু করো</button></div>`;
+  return `<div class="section-title"><h2>আমার অর্ডার</h2></div>
+  <div class="stack">${S.orders.map(o => {
+    const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
+    return `<div class="card order">
+      <div class="row between"><b>#${o.id.slice(0, 6).toUpperCase()}</b>${statusBadge(o.status)}</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">${fmtTime(o.created_at)}</div>
+      <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
+      <div class="foot"><span class="muted" style="font-size:13px">${esc(PAY_LABEL[o.payment_method] || "")}${o.txn_id ? ` · TXN ${esc(o.txn_id)}` : ""}</span><b class="gold">${money(total)}</b></div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+/* ---------- account ---------- */
+function viewAccount(){
+  if (S.recovery && S.user) return `<div class="auth"><div class="card">
+    <h3>নতুন পাসওয়ার্ড দাও</h3>
+    <form id="npform"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
+    <div style="height:16px"></div><button class="btn block">সেভ করো</button></form></div></div>`;
+  if (S.me) return `<div class="auth"><div class="card stack">
+    <div class="row between"><div><h3 style="margin:0">${esc(S.me.full_name)}</h3><div class="muted" style="font-size:13px">${esc(S.user.email)}</div></div><span class="badge gold">গ্রাহক</span></div>
+    <div class="hr" style="margin:6px 0"></div>
+    <button class="btn ghost block" data-v="orders">আমার অর্ডার দেখো</button>
+    <button class="btn danger block" data-act="signout">বের হও</button>
+  </div></div>`;
+  if (S.staffOnly) return `<div class="auth"><div class="card stack">
+    <div class="notice">এই অ্যাকাউন্ট দিয়ে গ্রাহক হিসেবে কেনাকাটা করা যাবে না।</div>
+    <button class="btn ghost block" data-act="signout">বের হয়ে গ্রাহক অ্যাকাউন্টে লগইন করো</button>
+  </div></div>`;
+  const signup = S.authMode === "signup";
+  return `<div class="auth">
+    <div class="card">
+      <div class="seg">
+        <button data-mode="login" class="${!signup ? "on" : ""}">লগইন</button>
+        <button data-mode="signup" class="${signup ? "on" : ""}">নতুন অ্যাকাউন্ট</button>
+      </div>
+      <form id="authform">
+        ${signup ? `<label>পূর্ণ নাম</label><input name="name" required>` : ""}
+        <label>ইমেইল</label><input type="email" name="email" required autocomplete="email">
+        <label>পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label>
+        <input type="password" name="pw" minlength="8" required autocomplete="${signup ? "new-password" : "current-password"}">
+        <div style="height:16px"></div>
+        <button class="btn block">${signup ? "অ্যাকাউন্ট খোলো" : "লগইন করো"}</button>
+      </form>
+      ${!signup ? `<div style="text-align:center;margin-top:12px"><button class="link" data-act="forgot">পাসওয়ার্ড ভুলে গেছি</button></div>` : ""}
+    </div>
+  </div>`;
+}
+
+async function doAuth(form){
+  const f = new FormData(form);
+  const email = f.get("email").trim();
+  const password = f.get("pw");
+  if (S.authMode === "login"){
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return toast(niceErr(error.message), "bad");
+    await refreshMe();
+    toast(S.me ? "স্বাগতম!" : "লগইন হয়েছে");
+    return render();
+  }
+  const { data, error } = await sb.auth.signUp({
+    email, password,
+    options: { data: { full_name: f.get("name").trim(), kind: "customer" } }
+  });
+  if (error) return toast(niceErr(error.message), "bad");
+  if (data.session){
+    await refreshMe();
+    toast("অ্যাকাউন্ট খোলা হয়েছে");
+    return go("shop");
+  }
+  toast("অ্যাকাউন্ট তৈরি হয়েছে। ইমেইল কনফার্ম করে লগইন করো");
+  S.authMode = "login";
+  render();
+}
+
+async function forgot(){
+  const email = $("#authform [name=email]")?.value.trim();
+  if (!email) return toast("আগে ইমেইল লেখো", "bad");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  toast(error ? error.message : "পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে", error ? "bad" : "ok");
+}
+
+async function doNewPass(form){
+  const pw = new FormData(form).get("pw");
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) return toast(error.message, "bad");
+  history.replaceState(null, "", location.pathname);
+  S.recovery = false;
+  await refreshMe();
+  toast("নতুন পাসওয়ার্ড সেভ হয়েছে");
+  render();
 }
 
 async function signOut(){
   await sb.auth.signOut();
-  me=null; cart=[];
-  showAuth("login");
+  S.user = null; S.me = null; S.staffOnly = false; S.orders = null;
+  toast("বের হয়েছ");
+  go("account");
 }
 
-function showErr(t){ const e=$("#err"); if(e){ e.style.display="block"; e.textContent=t; } }
-
-function showAuth(mode){
-  setWho("");
-  $("#app").innerHTML=`
-  <div class="card" style="max-width:420px;margin:30px auto">
-    <div class="row">
-      <button id="tl" class="${mode==='login'?'':'ghost'}">লগইন</button>
-      <button id="ts" class="${mode==='signup'?'':'ghost'}">নতুন অ্যাকাউন্ট</button>
-    </div>
-    <form id="af">
-      ${mode==='signup'?'<label>পূর্ণ নাম</label><input name="name" required>':''}
-      <label>Gmail / ইমেইল</label><input type="email" name="email" required>
-      <label>পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
-      <p></p>
-      <button type="submit">${mode==='login'?'লগইন':'অ্যাকাউন্ট খুলুন'}</button>
-      ${mode==='login'?'<p><button type="button" class="ghost" id="forgot">পাসওয়ার্ড ভুলে গেছি?</button></p>':''}
-      <span id="err" class="msg" style="display:none"></span>
-    </form>
-  </div>`;
-  if(mode==="login") $("#forgot").onclick=async()=>{
-    const email=$("#af").elements.email.value.trim();
-    if(!email) return showErr("আগে ইমেইল লেখো");
-    const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});
-    showErr(r.error?r.error.message:"পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে।");
-  };
-  $("#tl").onclick=()=>showAuth("login");
-  $("#ts").onclick=()=>showAuth("signup");
-  $("#af").onsubmit=async e=>{
-    e.preventDefault();
-    const f=new FormData(e.target);
-    const email=f.get("email"), password=f.get("pw");
-    if(mode==="login"){
-      const r=await sb.auth.signInWithPassword({email,password});
-      if(r.error) return showErr(r.error.message);
-      return loadMe();
-    }
-    const r=await sb.auth.signUp({email,password,options:{data:{full_name:f.get("name")}}});
-    if(r.error) return showErr(r.error.message);
-    if(r.data.session) return loadMe();
-    showErr("অ্যাকাউন্ট তৈরি হয়েছে। ইমেইলে আসা লিংকে ক্লিক করে তারপর লগইন করো। মালিক অনুমোদন দিলে বিক্রির অ্যাক্সেস পাবে।");
-  };
-}
-
-function showPending(){
-  $("#app").innerHTML=`<div class="card" style="max-width:520px;margin:30px auto"><h3>অপেক্ষা করো</h3><p class="muted">তোমার অ্যাকাউন্ট মালিকের অনুমোদনের অপেক্ষায় আছে। অনুমোদন হলে এই পেজে আবার লগইন করো।</p></div>`;
-}
-
-/* ============ ONLINE SHOP (public) ============ */
-let store=[], shopCart=[];
-
-async function showStore(){
-  setWho(`<button class="ghost" id="gotologin">অ্যাডমিন / সেলার লগইন</button>`);
-  $("#gotologin").onclick=()=>showAuth("login");
-  const {data}=await sb.from("shop_products").select("*").order("name");
-  store=data||[]; shopCart=[];
-  $("#app").innerHTML=`
-    <div class="pos">
-      <div>
-        <h3 style="margin-top:0">আমাদের কালেকশন</h3>
-        <p class="muted" style="margin-top:-8px">Make yourself stylish with R-OUTFIT</p>
-        <div class="grid-p" id="splist"></div>
-      </div>
-      <div class="card">
-        <h3>অর্ডার করো</h3>
-        <div id="shopcart"></div>
-        <label>তোমার নাম</label><input id="on_name">
-        <label>মোবাইল নম্বর</label><input id="on_phone">
-        <label>ঠিকানা</label><input id="on_addr">
-        <button id="place" style="width:100%;margin-top:10px">অর্ডার পাঠাও</button>
-        <div id="sres"></div>
-      </div>
-    </div>`;
-  drawStoreList();
-  drawShopCart();
-  $("#place").onclick=placeOrder;
-}
-
-function drawStoreList(){
-  $("#splist").innerHTML=store.length?store.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)}</small></button>`).join(""):`<p class="muted">এখন কোনো প্রোডাক্ট নেই</p>`;
-  $("#splist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>{
-    const p=store.find(x=>x.id===b.dataset.id);
-    const line=shopCart.find(x=>x.id===p.id);
-    const next=(line?line.qty:0)+1;
-    if(next>p.stock) return alert("স্টক শেষ");
-    if(line) line.qty=next; else shopCart.push({id:p.id,qty:1});
-    drawShopCart();
-  });
-}
-
-function drawShopCart(){
-  const box=$("#shopcart");
-  if(!shopCart.length){
-    box.innerHTML=`<p class="muted">কালেকশন থেকে প্রোডাক্ট বাছাই করো</p>`;
-    return;
+/* ---------- events ---------- */
+$("#app").addEventListener("click", e => {
+  const t = e.target.closest("button,[data-copy]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.add) return addToCart(d.add);
+  if (d.inc) return changeQty(d.inc, 1);
+  if (d.dec) return changeQty(d.dec, -1);
+  if (d.cat !== undefined){ S.cat = d.cat; return render(); }
+  if (d.copy !== undefined) return copyText(d.copy);
+  if (d.mode){ S.authMode = d.mode; return render(); }
+  if (d.act === "signout") return signOut();
+  if (d.act === "forgot") return forgot();
+  if (d.act === "place") return placeOrder();
+  if (d.act === "account") return go("account");
+  if (d.v) return go(d.v);
+});
+$("#app").addEventListener("input", e => {
+  if (e.target.id === "sq"){ S.q = e.target.value.trim().toLowerCase(); paintGrid(); }
+});
+$("#app").addEventListener("change", e => {
+  if (e.target.name === "pm"){
+    S.payPick = e.target.value;
+    $$(".pay-opt").forEach(el => el.classList.toggle("active", el.querySelector("input").checked));
   }
-  const tot=shopCart.reduce((s,l)=>s+store.find(x=>x.id===l.id).sell_price*l.qty,0);
-  box.innerHTML=shopCart.map(l=>{
-    const p=store.find(x=>x.id===l.id);
-    return `<div class="cart-line"><div>${esc(p.name)}<br><small class="muted">${money(p.sell_price)}</small></div>
-      <div class="row"><button class="ghost" data-m="${l.id}" data-q="${l.qty-1}">−</button><span>${l.qty}</span><button class="ghost" data-m="${l.id}" data-q="${l.qty+1}">+</button></div></div>`;
-  }).join("")+`<p class="row" style="justify-content:space-between;margin-top:10px"><span>মোট</span><span class="total">${money(tot)}</span></p>`;
-  box.querySelectorAll("button[data-m]").forEach(b=>b.onclick=()=>{
-    const q=+b.dataset.q; const p=store.find(x=>x.id===b.dataset.m);
-    if(q<=0) shopCart=shopCart.filter(x=>x.id!==p.id);
-    else if(q>p.stock) return alert("স্টক শেষ");
-    else shopCart.find(x=>x.id===p.id).qty=q;
-    drawShopCart();
-  });
-}
+});
+$("#app").addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "authform") doAuth(e.target);
+  if (e.target.id === "npform") doNewPass(e.target);
+});
 
-async function placeOrder(){
-  const name=$("#on_name").value.trim(), phone=$("#on_phone").value.trim(), addr=$("#on_addr").value.trim();
-  if(!shopCart.length) return alert("আগে প্রোডাক্ট বাছাই করো");
-  if(!name||!phone||!addr) return alert("নাম, মোবাইল ও ঠিকানা লেখো");
-  $("#place").disabled=true;
-  const {error}=await sb.rpc("place_online_order",{
-    p_name:name,p_phone:phone,p_address:addr,
-    p_items:shopCart.map(l=>({product_id:l.id,qty:l.qty}))
-  });
-  $("#place").disabled=false;
-  if(error){ $("#sres").innerHTML=`<span class="msg">${esc(error.message)}</span>`; return; }
-  shopCart=[];
-  $("#on_name").value=""; $("#on_phone").value=""; $("#on_addr").value="";
-  $("#sres").innerHTML=`<span class="pill ok">অর্ডার পাঠানো হয়েছে। আমরা শীঘ্রই যোগাযোগ করব।</span>`;
-  const {data}=await sb.from("shop_products").select("*").order("name");
-  store=data||[];
-  drawStoreList();
-  drawShopCart();
-}
-
-/* ============ OWNER ============ */
-function ownerApp(){
-  $("#app").innerHTML=`
-    <div class="navbar">
-      <button data-t="dash">ড্যাশবোর্ড</button>
-      <button data-t="online" class="ghost">অনলাইন অর্ডার</button>
-      <button data-t="prod" class="ghost">প্রোডাক্ট</button>
-      <button data-t="staff" class="ghost">সেলার ও বেতন</button>
-      <button data-t="sales" class="ghost">সব বিক্রি</button>
-    </div>
-    <div id="view"></div>`;
-  document.querySelectorAll(".navbar button").forEach(b=>b.onclick=()=>{
-    document.querySelectorAll(".navbar button").forEach(x=>x.className=(x===b?"":"ghost"));
-    ownerView(b.dataset.t);
-  });
-  ownerView("dash");
-}
-
-async function ownerView(t){
-  const v=$("#view");
-  if(t==="dash"){
-    const [{data:today},{data:all},{data:low}]=await Promise.all([
-      sb.from("sales").select("total,total_commission").gte("created_at",dayStart()),
-      sb.from("sales").select("total,total_commission"),
-      sb.from("products").select("name,stock").lte("stock",3).eq("active",true).order("stock")
-    ]);
-    v.innerHTML=`
-      <div class="grid g2">
-        <div class="card stat">আজকের বিক্রি<b>${money(sum(today,"total"))}</b></div>
-        <div class="card stat">আজকের কমিশন<b>${money(sum(today,"total_commission"))}</b></div>
-        <div class="card stat">মোট বিক্রি<b>${money(sum(all,"total"))}</b></div>
-        <div class="card stat">মোট কমিশন<b>${money(sum(all,"total_commission"))}</b></div>
-      </div>
-      <h3>কম স্টক (৩ বা তার কম)</h3>
-      ${(low&&low.length)?`<div class="tbl-wrap"><table>${low.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.stock}</td></tr>`).join("")}</table></div>`:`<p class="muted">কোনো কম স্টক নেই।</p>`}`;
-    return;
-  }
-
-  if(t==="prod"){
-    const {data:ps}=await sb.from("products").select("*").order("created_at",{ascending:false});
-    v.innerHTML=`
-      <div class="card">
-        <h3>নতুন প্রোডাক্ট</h3>
-        <form id="pf" class="grid g2">
-          <div><label>নাম</label><input name="name" required></div>
-          <div><label>SKU / কোড</label><input name="sku"></div>
-          <div><label>ক্যাটাগরি</label><input name="category" placeholder="শার্ট, প্যান্ট…"></div>
-          <div><label>কেনা দাম (৳)</label><input name="buy_price" type="number" step="0.01" min="0" required></div>
-          <div><label>বিক্রি দাম (৳)</label><input name="sell_price" type="number" step="0.01" min="0" required></div>
-          <div><label>লাভের কত % সেলার পাবে</label><input name="commission_percent" type="number" step="0.01" min="0" max="100" value="10" required></div>
-          <div><label>স্টক</label><input name="stock" type="number" min="0" value="0" required></div>
-          <div><label>ছবি</label><input type="file" name="image" accept="image/*"></div>
-          <div style="align-self:end" class="row"><button type="submit" id="pbtn">সেভ করো</button><button type="button" class="ghost" id="pcancel" style="display:none">বাতিল</button></div>
-        </form>
-        <span id="perr" class="msg" style="display:none"></span>
-      </div>
-      <h3>প্রোডাক্ট তালিকা</h3>
-      <div class="tbl-wrap"><table>
-        <tr><th>নাম</th><th>কেনা</th><th>বিক্রি</th><th>লাভ/পিস</th><th>কমিশন</th><th>স্টক</th><th></th></tr>
-        ${(ps||[]).map(p=>`<tr style="${p.active?'':'opacity:.5'}">
-          <td><div class="row">${p.image_url?`<img src="${p.image_url}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:""}<div>${esc(p.name)}<br><small class="muted">${esc(p.sku||"")} ${esc(p.category||"")}</small></div></div></td>
-          <td>${money(p.buy_price)}</td><td>${money(p.sell_price)}</td>
-          <td>${money(p.sell_price-p.buy_price)}</td><td>${p.commission_percent}%</td><td>${p.stock}</td>
-          <td><div class="row"><button class="ghost" data-edit="${p.id}">এডিট</button><button class="danger" data-id="${p.id}" data-on="${p.active?0:1}">${p.active?'বন্ধ করো':'চালু করো'}</button></div></td>
-        </tr>`).join("")}
-      </table></div>`;
-    const byId=Object.fromEntries((ps||[]).map(p=>[p.id,p]));
-    let editId=null;
-    const pf=$("#pf");
-    const setF=(k,val)=>{ pf.querySelector(`[name="${k}"]`).value=val??""; };
-    const resetForm=()=>{ editId=null; pf.reset(); $("#pbtn").textContent="সেভ করো"; $("#pcancel").style.display="none"; };
-    $("#pcancel").onclick=resetForm;
-    v.querySelectorAll("button[data-edit]").forEach(b=>b.onclick=()=>{
-      const p=byId[b.dataset.edit];
-      editId=p.id;
-      ["name","sku","category","buy_price","sell_price","commission_percent","stock"].forEach(k=>setF(k,p[k]));
-      $("#pbtn").textContent="আপডেট করো";
-      $("#pcancel").style.display="inline-block";
-      window.scrollTo({top:0,behavior:"smooth"});
-    });
-    pf.onsubmit=async e=>{
-      e.preventDefault();
-      const f=Object.fromEntries(new FormData(e.target));
-      const row={name:f.name,sku:f.sku||null,category:f.category||null,buy_price:+f.buy_price,sell_price:+f.sell_price,commission_percent:+f.commission_percent,stock:+f.stock};
-      const file=e.target.image.files[0];
-      if(file){
-        const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
-        const path=`${crypto.randomUUID()}.${ext}`;
-        const up=await sb.storage.from("product-images").upload(path,file,{contentType:file.type});
-        if(up.error){ $("#perr").style.display="block"; $("#perr").textContent=up.error.message; return; }
-        row.image_url=sb.storage.from("product-images").getPublicUrl(path).data.publicUrl;
-      }
-      const res=editId
-        ? await sb.from("products").update(row).eq("id",editId)
-        : await sb.from("products").insert(row);
-      if(res.error){ $("#perr").style.display="block"; $("#perr").textContent=res.error.message; return; }
-      ownerView("prod");
-    };
-    v.querySelectorAll("button[data-id]").forEach(b=>b.onclick=async()=>{
-      await sb.from("products").update({active:b.dataset.on==="1"}).eq("id",b.dataset.id);
-      ownerView("prod");
-    });
-    return;
-  }
-
-  if(t==="staff"){
-    const [{data:ps},{data:m}]=await Promise.all([
-      sb.from("profiles").select("*").order("created_at"),
-      sb.from("sales").select("seller_id,total_commission").gte("created_at",monthStart())
-    ]);
-    const comm={};
-    (m||[]).forEach(x=>comm[x.seller_id]=(comm[x.seller_id]||0)+Number(x.total_commission));
-    v.innerHTML=`
-      <p class="muted">নতুন সেলার নিজে সাইনআপ করবে। এখানে অনুমোদন দাও আর মাসিক বেতন ঠিক করো।</p>
-      <div class="tbl-wrap"><table>
-        <tr><th>নাম</th><th>ভূমিকা</th><th>মাসিক বেতন (৳)</th><th>এই মাসের কমিশন</th><th>মোট প্রদেয় (বেতন + কমিশন)</th><th>অবস্থা</th><th></th></tr>
-        ${(ps||[]).map(p=>`<tr>
-          <td>${esc(p.full_name)}</td>
-          <td>${p.role==='owner'?'মালিক':'সেলার'}</td>
-          <td><input type="number" min="0" step="100" value="${p.monthly_salary}" data-sal="${p.id}" style="width:130px"></td>
-          <td>${money(comm[p.id]||0)}</td>
-          <td><b>${money(Number(p.monthly_salary)+(comm[p.id]||0))}</b></td>
-          <td>${p.active?'<span class="pill ok">সক্রিয়</span>':'<span class="pill warn">অপেক্ষমাণ</span>'}</td>
-          <td>${p.id===me.id?'':`<button data-act="${p.id}" data-on="${p.active?0:1}" class="${p.active?'danger':''}">${p.active?'বন্ধ করো':'অনুমোদন'}</button>`}</td>
-        </tr>`).join("")}
-      </table></div>`;
-    v.querySelectorAll("input[data-sal]").forEach(i=>i.onchange=async()=>{
-      await sb.from("profiles").update({monthly_salary:+i.value}).eq("id",i.dataset.sal);
-    });
-    v.querySelectorAll("button[data-act]").forEach(b=>b.onclick=async()=>{
-      await sb.from("profiles").update({active:b.dataset.on==="1"}).eq("id",b.dataset.act);
-      ownerView("staff");
-    });
-    return;
-  }
-
-  if(t==="online"){
-    const [{data:orders},{data:sellers},{data:prods}]=await Promise.all([
-      sb.from("online_orders").select("*").order("created_at",{ascending:false}).limit(100),
-      sb.from("profiles").select("id,full_name").eq("role","seller").eq("active",true),
-      sb.from("products").select("id,name")
-    ]);
-    const pn=Object.fromEntries((prods||[]).map(p=>[p.id,p.name]));
-    const badge={new:["warn","নতুন"],confirmed:["ok","নিশ্চিত"],cancelled:["","বাতিল"]};
-    v.innerHTML=(orders&&orders.length)?orders.map(o=>`
-      <div class="card" style="margin-bottom:10px">
-        <div class="row" style="justify-content:space-between"><b>${esc(o.customer_name)}</b><span class="pill ${badge[o.status][0]}">${badge[o.status][1]}</span></div>
-        <p class="muted" style="margin:6px 0">${esc(o.phone)} · ${esc(o.address)} · ${fmtTime(o.created_at)}</p>
-        <p style="margin:6px 0">${o.items.map(i=>`${esc(pn[i.product_id]||'প্রোডাক্ট')} × ${i.qty}`).join(", ")}</p>
-        ${o.status==='new'?`<div class="row" style="margin-top:8px">
-          <select data-seller="${o.id}" style="max-width:240px"><option value="">সেলার বাছাই করো</option>${(sellers||[]).map(s=>`<option value="${s.id}">${esc(s.full_name)}</option>`).join("")}</select>
-          <button data-confirm="${o.id}">নিশ্চিত করো</button>
-          <button class="danger" data-cancel="${o.id}">বাতিল</button></div>`:''}
-      </div>`).join(""):`<p class="muted">কোনো অনলাইন অর্ডার নেই।</p>`;
-    v.querySelectorAll("button[data-confirm]").forEach(b=>b.onclick=async()=>{
-      const id=b.dataset.confirm;
-      const seller=v.querySelector(`select[data-seller="${id}"]`).value;
-      if(!seller) return alert("আগে সেলার বাছাই করো");
-      const {error}=await sb.rpc("confirm_online_order",{p_order:id,p_seller:seller});
-      if(error) return alert(error.message);
-      ownerView("online");
-    });
-    v.querySelectorAll("button[data-cancel]").forEach(b=>b.onclick=async()=>{
-      await sb.from("online_orders").update({status:"cancelled"}).eq("id",b.dataset.cancel);
-      ownerView("online");
-    });
-    return;
-  }
-
-  if(t==="sales"){
-    const {data:ss}=await sb.from("sales")
-      .select("id,created_at,customer_name,payment_method,total,total_commission,profiles(full_name)")
-      .order("created_at",{ascending:false}).limit(200);
-    v.innerHTML=`<div class="tbl-wrap"><table>
-      <tr><th>সময়</th><th>সেলার</th><th>গ্রাহক</th><th>পেমেন্ট</th><th>মোট</th><th>কমিশন</th></tr>
-      ${(ss||[]).map(s=>`<tr><td>${fmtTime(s.created_at)}</td><td>${esc(s.profiles?.full_name)}</td><td>${esc(s.customer_name||'-')}</td><td>${esc(s.payment_method)}</td><td>${money(s.total)}</td><td>${money(s.total_commission)}</td></tr>`).join("")}
-    </table></div>`;
-  }
-}
-
-/* ============ SELLER ============ */
-function sellerApp(){
-  $("#app").innerHTML=`
-    <div class="navbar">
-      <button data-t="pos">বিক্রি</button>
-      <button data-t="mine" class="ghost">আমার বিক্রি ও কমিশন</button>
-    </div>
-    <div id="view"></div>`;
-  document.querySelectorAll(".navbar button").forEach(b=>b.onclick=()=>{
-    document.querySelectorAll(".navbar button").forEach(x=>x.className=(x===b?"":"ghost"));
-    sellerView(b.dataset.t);
-  });
-  sellerView("pos");
-}
-
-async function sellerView(t){
-  const v=$("#view");
-  if(t==="mine"){
-    const {data:s}=await sb.from("sales").select("created_at,total,total_commission,customer_name")
-      .gte("created_at",monthStart()).order("created_at",{ascending:false});
-    v.innerHTML=`
-      <div class="grid g2">
-        <div class="card stat">এই মাসের বিক্রি<b>${money(sum(s,"total"))}</b></div>
-        <div class="card stat">এই মাসের কমিশন<b>${money(sum(s,"total_commission"))}</b></div>
-      </div>
-      <p class="muted">মাসিক বেতন মালিক হিসাব করে দেবেন। এখানে শুধু কমিশন দেখানো হয়।</p>
-      <div class="tbl-wrap"><table>
-        <tr><th>সময়</th><th>গ্রাহক</th><th>মোট</th><th>কমিশন</th></tr>
-        ${(s||[]).map(x=>`<tr><td>${fmtTime(x.created_at)}</td><td>${esc(x.customer_name||'-')}</td><td>${money(x.total)}</td><td>${money(x.total_commission)}</td></tr>`).join("")}
-      </table></div>`;
-    return;
-  }
-
-  const {data}=await sb.from("pos_products").select("*").order("name");
-  products=data||[];
-  cart=[];
-  v.innerHTML=`
-    <div class="pos">
-      <div>
-        <input id="q" placeholder="প্রোডাক্টের নাম বা কোড খোঁজো…" style="margin-bottom:12px">
-        <div class="grid-p" id="plist"></div>
-      </div>
-      <div class="card">
-        <h3>বিল</h3>
-        <div id="cart"></div>
-        <label>গ্রাহকের নাম (ঐচ্ছিক)</label><input id="cust">
-        <label>পেমেন্ট</label>
-        <select id="pay">
-          <option value="cash">ক্যাশ</option>
-          <option value="bkash">bKash</option>
-          <option value="nagad">Nagad</option>
-          <option value="card">কার্ড</option>
-        </select>
-        <p class="row" style="justify-content:space-between;margin-top:14px"><span>মোট</span><span class="total" id="tot">৳0</span></p>
-        <p class="row" style="justify-content:space-between;color:var(--ok)"><span>তোমার কমিশন (আনুমানিক)</span><span id="ec">৳0</span></p>
-        <button id="chk" style="width:100%;margin-top:8px">বিক্রি সম্পন্ন করো</button>
-        <div id="res"></div>
-      </div>
-    </div>`;
-  $("#q").oninput=drawList;
-  $("#chk").onclick=checkout;
-  drawList();
-  drawCart();
-}
-
-function drawList(){
-  const q=($("#q").value||"").toLowerCase();
-  const list=products.filter(p=>p.name.toLowerCase().includes(q)||(p.sku||"").toLowerCase().includes(q));
-  $("#plist").innerHTML=list.length?list.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)} · স্টক ${p.stock}</small><small>কমিশন ${money(p.commission_per_unit)}</small></button>`).join(""):`<p class="muted">কোনো প্রোডাক্ট নেই</p>`;
-  $("#plist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>addToCart(b.dataset.id));
-}
-
-function addToCart(id){
-  const p=products.find(x=>x.id===id);
-  const line=cart.find(x=>x.id===id);
-  const next=(line?line.qty:0)+1;
-  if(next>p.stock) return alert("স্টক শেষ");
-  if(line) line.qty=next; else cart.push({id,qty:1});
-  drawCart();
-}
-
-function setQty(id,q){
-  const p=products.find(x=>x.id===id);
-  if(q<=0) cart=cart.filter(x=>x.id!==id);
-  else if(q>p.stock) return alert("স্টক শেষ");
-  else cart.find(x=>x.id===id).qty=q;
-  drawCart();
-}
-
-function totals(){
-  let tot=0, comm=0;
-  cart.forEach(l=>{
-    const p=products.find(x=>x.id===l.id);
-    tot+=p.sell_price*l.qty;
-    comm+=Number(p.commission_per_unit||0)*l.qty;
-  });
-  return {tot,comm};
-}
-
-function drawCart(){
-  const box=$("#cart");
-  if(!cart.length){
-    box.innerHTML=`<p class="muted">প্রোডাক্টে ক্লিক করে যোগ করো</p>`;
-  } else {
-    box.innerHTML=cart.map(l=>{
-      const p=products.find(x=>x.id===l.id);
-      return `<div class="cart-line">
-        <div>${esc(p.name)}<br><small class="muted">${money(p.sell_price)} · কমিশন ${money(p.commission_per_unit)}</small></div>
-        <div class="row">
-          <button class="ghost" data-m="${l.id}" data-q="${l.qty-1}">−</button>
-          <span>${l.qty}</span>
-          <button class="ghost" data-m="${l.id}" data-q="${l.qty+1}">+</button>
-        </div></div>`;
-    }).join("");
-    box.querySelectorAll("button[data-m]").forEach(b=>b.onclick=()=>setQty(b.dataset.m,+b.dataset.q));
-  }
-  const {tot,comm}=totals();
-  $("#tot").textContent=money(tot);
-  $("#ec").textContent=money(comm);
-}
-
-function printReceipt(w,items,cust,pay){
-  const total=items.reduce((s,i)=>s+i.price*i.qty,0);
-  w.document.open();
-  w.document.write(`<html><head><meta charset="utf-8"><title>রসিদ</title><style>body{font-family:monospace;width:280px;margin:12px auto;font-size:13px}h2{text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000}.r{display:flex;justify-content:space-between;gap:8px}</style></head><body>
-    <h2>R-OUTFIT</h2><p class="c">${new Date().toLocaleString("bn-BD")}</p><hr>
-    ${cust?`<p>গ্রাহক: ${esc(cust)}</p>`:""}
-    ${items.map(i=>`<div class="r"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price*i.qty)}</span></div>`).join("")}
-    <hr><div class="r"><b>মোট</b><b>${money(total)}</b></div><p>পেমেন্ট: ${esc(PAY_BN[pay]||pay)}</p><hr>
-    <p class="c">ধন্যবাদ, আবার আসবেন</p>
-    <script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script></body></html>`);
-  w.document.close();
-}
-
-async function checkout(){
-  if(!cart.length) return;
-  const snap=cart.map(l=>{const p=products.find(x=>x.id===l.id);return {name:p.name,qty:l.qty,price:p.sell_price}});
-  const cust=$("#cust").value, pay=$("#pay").value;
-  // ফোনে পপ-আপ ব্লক এড়াতে প্রিন্ট উইন্ডো আগেই (ক্লিকের সাথেই) খুলে রাখি
-  const w=window.open("","_blank");
-  $("#chk").disabled=true;
-  const {error}=await sb.rpc("create_sale",{
-    p_customer:cust||null,
-    p_payment:pay,
-    p_items:cart.map(l=>({product_id:l.id,qty:l.qty}))
-  });
-  $("#chk").disabled=false;
-  if(error){ if(w) w.close(); $("#res").innerHTML=`<span class="msg">${esc(error.message)}</span>`; return; }
-  if(w) printReceipt(w,snap,cust,pay);
-  else $("#res").innerHTML=`<span class="msg">পপ-আপ ব্লক হয়েছে, রসিদ দেখাতে পারছি না। ব্রাউজারে পপ-আপ চালু করো।</span>`;
-  cart=[];
-  $("#cust").value="";
-  $("#res").innerHTML=`<span class="pill ok">বিক্রি সম্পন্ন হয়েছে</span>`;
-  const {data}=await sb.from("pos_products").select("*").order("name");
-  products=data||[];
-  drawList();
-  drawCart();
-}
-
-init();
+/* ---------- start ---------- */
+(async function init(){
+  S.recovery = isRecoveryLink();
+  await refreshMe();
+  await Promise.all([loadShop(), loadPay()]);
+  render();
+})();
 </script>
 </body>
 </html>
