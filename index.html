@@ -38,7 +38,7 @@
 const S = {
   view: "shop",
   user: null, me: null, staffOnly: false, recovery: false,
-  products: [], pay: [], payPick: null, orders: null,
+  products: [], offers: [], pay: [], payPick: null, orders: null,
   settings: {}, thread: null, msgs: [], chatTimer: null,
   cat: "all", q: "", authMode: "login",
   cart: loadJSON("ro_cart", []),
@@ -72,6 +72,11 @@ async function loadShop(){
   S.products = data || [];
   S.cart = S.cart.filter(l => S.products.some(p => p.id === l.id));
   saveJSON("ro_cart", S.cart);
+}
+async function loadOffers(){
+  // RLS returns only active offers that are inside their date range
+  const { data } = await sb.from("offers").select("*").order("created_at", { ascending: false });
+  S.offers = data || [];
 }
 async function loadSettings(){
   const { data } = await sb.from("shop_settings").select("key,value");
@@ -169,11 +174,27 @@ function paintGrid(){
   $("#grid").innerHTML = list.length ? list.map(productCard).join("")
     : `<div class="empty" style="grid-column:1/-1">কোনো প্রোডাক্ট পাওয়া যায়নি</div>`;
 }
+function offersHTML(){
+  if (!S.offers.length) return "";
+  return `<div class="section-title"><h3>অফার</h3></div>
+  <div class="row" style="flex-wrap:nowrap;overflow-x:auto;gap:12px;padding:0 0 8px;margin-bottom:18px">
+    ${S.offers.map(o => `<div class="card flat" style="flex:0 0 auto;width:270px;padding:0;overflow:hidden">
+      ${o.banner_url ? `<img src="${esc(o.banner_url)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block">` : ""}
+      <div style="padding:14px">
+        ${o.discount_label ? `<span class="badge gold">${esc(o.discount_label)}</span>` : ""}
+        <h3 style="margin:8px 0 4px;font-size:16px">${esc(o.title)}</h3>
+        ${o.body ? `<p class="muted" style="font-size:13.5px;margin:0 0 10px">${esc(o.body)}</p>` : ""}
+        ${o.product_id && S.products.some(p => p.id === o.product_id) ? `<button class="btn ghost sm" data-offer="${o.product_id}">প্রোডাক্ট দেখো</button>` : ""}
+      </div>
+    </div>`).join("")}
+  </div>`;
+}
 function viewShop(){
   const cats = [...new Set(S.products.map(p => p.category).filter(Boolean))];
   return `
   <div class="hero"><img src="logo.png" alt="R-OUTFIT" style="width:min(240px,60vw)"></div>
   ${contactRow()}
+  ${offersHTML()}
   <div class="section-title"><h2>আমাদের কালেকশন</h2><span class="muted" style="font-size:13px">${S.products.length} টি প্রোডাক্ট</span></div>
   <div class="toolbar"><input class="search" id="sq" placeholder="প্রোডাক্ট খোঁজো…" value="${esc(S.q)}"></div>
   <div class="row" style="margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto">
@@ -459,6 +480,11 @@ $("#app").addEventListener("click", e => {
   if (!t) return;
   const d = t.dataset;
   if (d.add) return addToCart(d.add);
+  if (d.offer){
+    const p = S.products.find(x => x.id === d.offer);
+    if (p){ S.q = p.name.toLowerCase(); S.cat = "all"; render(); }
+    return;
+  }
   if (d.inc) return changeQty(d.inc, 1);
   if (d.dec) return changeQty(d.dec, -1);
   if (d.cat !== undefined){ S.cat = d.cat; return render(); }
@@ -506,7 +532,7 @@ async function doTrack(form){
 (async function init(){
   S.recovery = isRecoveryLink();
   await refreshMe();
-  await Promise.all([loadShop(), loadPay(), loadSettings()]);
+  await Promise.all([loadShop(), loadPay(), loadSettings(), loadOffers()]);
   render();
 })();
 </script>

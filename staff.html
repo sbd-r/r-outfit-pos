@@ -40,7 +40,7 @@ const SS = {
   products: [], cart: [], cust: "", q: "",
   thread: null, msgs: [], threadCust: {}, chatTimer: null,
 };
-const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["prod","প্রোডাক্ট"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও ইনকাম"],["sales","সব বিক্রি"],["settings","সেটিংস"]];
+const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["prod","প্রোডাক্ট"],["offers","অফার"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও ইনকাম"],["sales","সব বিক্রি"],["settings","সেটিংস"]];
 const SELLER_TABS = [["pos","বিক্রি"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["mine","আমার বিক্রি ও কমিশন"]];
 const KIND_OPTS = [["bkash","bKash"],["nagad","Nagad"],["rocket","Rocket"],["bank","ব্যাংক একাউন্ট"]];
 
@@ -141,7 +141,7 @@ async function go(view){
   $$("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.tab === view));
   const v = $("#view");
   v.innerHTML = `<div class="empty">লোড হচ্ছে…</div>`;
-  const fn = { dash: vDash, online: vOnline, prod: vProd, pay: vPay, staff: vStaff, sales: vSales, settings: vSettings,
+  const fn = { dash: vDash, online: vOnline, prod: vProd, offers: vOffers, pay: vPay, staff: vStaff, sales: vSales, settings: vSettings,
     chat: vChat, pos: vPos, mine: vMine }[view];
   if (fn) await fn(v);
 }
@@ -224,6 +224,63 @@ async function vProd(v){
           <button class="btn ${p.active ? "danger" : "ghost"} sm" data-act="toggleprod" data-id="${p.id}" data-on="${p.active ? 0 : 1}">${p.active ? "বন্ধ" : "চালু"}</button></div></td>
       </tr>`).join("")}
     </table></div>`;
+}
+
+/* ---------- owner: offers shown on the customer page ---------- */
+async function vOffers(v){
+  const [{ data: offers }, { data: ps }] = await Promise.all([
+    sb.from("offers").select("*").order("created_at", { ascending: false }),
+    sb.from("products").select("id,name").order("name")
+  ]);
+  const fmt = d => d ? new Date(d).toLocaleDateString("en-CA") : "";
+  v.innerHTML = `
+    <div class="card" style="margin-bottom:22px">
+      <h3>নতুন অফার</h3>
+      <p class="muted" style="font-size:14px">অফার গ্রাহক পেজের উপরে ব্যানারের মতো দেখাবে। ছাড়ের লেখা শুধু দেখানোর জন্য, দাম নিজে থেকে বদলায় না।</p>
+      <form id="offerform" class="field-2" style="gap:0 12px">
+        <div><label>শিরোনাম</label><input name="title" required placeholder="যেমন ঈদ স্পেশাল"></div>
+        <div><label>ছাড়ের লেখা</label><input name="discount_label" placeholder="যেমন ১০% ছাড়"></div>
+        <div style="grid-column:1/-1"><label>বিবরণ</label><textarea name="body" rows="2" placeholder="অফারের কিছু কথা"></textarea></div>
+        <div><label>সংশ্লিষ্ট প্রোডাক্ট (ঐচ্ছিক)</label><select name="product_id"><option value="">কোনোটি নয়</option>${(ps || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
+        <div><label>ব্যানার ছবি (ঐচ্ছিক)</label><input type="file" name="banner" accept="image/*"></div>
+        <div><label>শুরু (ঐচ্ছিক)</label><input type="date" name="starts_at"></div>
+        <div><label>শেষ (ঐচ্ছিক)</label><input type="date" name="ends_at"></div>
+        <div style="align-self:end;padding-bottom:4px"><button class="btn">অফার যোগ করো</button></div>
+      </form>
+    </div>
+    ${offers?.length ? `<div class="tbl-wrap"><table>
+      <tr><th>অফার</th><th>ছাড়</th><th>সময়</th><th>অবস্থা</th><th></th></tr>
+      ${offers.map(o => `<tr>
+        <td><div class="row">${o.banner_url ? `<img class="thumb" src="${esc(o.banner_url)}" alt="">` : ""}<div><b>${esc(o.title)}</b><br><small class="muted">${esc(o.body || "")}</small></div></div></td>
+        <td>${esc(o.discount_label || "-")}</td>
+        <td><small class="muted">${o.starts_at ? fmt(o.starts_at) : "এখন থেকে"} → ${o.ends_at ? fmt(o.ends_at) : "চলবে"}</small></td>
+        <td>${o.active ? `<span class="badge ok">চালু</span>` : `<span class="badge">বন্ধ</span>`}</td>
+        <td><div class="row"><button class="btn ghost sm" data-act="offtoggle" data-id="${o.id}" data-on="${o.active ? 0 : 1}">${o.active ? "বন্ধ করো" : "চালু করো"}</button>
+          <button class="btn danger sm" data-act="offdel" data-id="${o.id}">মুছে ফেলো</button></div></td>
+      </tr>`).join("")}</table></div>` : `<div class="empty">এখনো কোনো অফার নেই।</div>`}`;
+}
+async function saveOffer(form){
+  const f = Object.fromEntries(new FormData(form));
+  const row = {
+    title: f.title.trim(), body: (f.body || "").trim() || null,
+    discount_label: (f.discount_label || "").trim() || null,
+    product_id: f.product_id || null,
+    starts_at: f.starts_at ? new Date(f.starts_at + "T00:00:00").toISOString() : null,
+    ends_at: f.ends_at ? new Date(f.ends_at + "T23:59:59").toISOString() : null,
+    active: true
+  };
+  const file = form.banner.files[0];
+  if (file){
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `offers/${crypto.randomUUID()}.${ext}`;
+    const up = await sb.storage.from("product-images").upload(path, file, { contentType: file.type });
+    if (up.error) return toast(up.error.message, "bad");
+    row.banner_url = sb.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+  }
+  const { error } = await sb.from("offers").insert(row);
+  if (error) return toast(error.message, "bad");
+  toast("অফার যোগ হয়েছে");
+  go("offers");
 }
 
 /* ---------- owner: payment numbers ---------- */
@@ -552,6 +609,13 @@ document.body.addEventListener("click", async e => {
     case "pmtoggle":
       await sb.from("payment_methods").update({ active: d.on === "1" }).eq("id", d.id);
       return go("pay");
+    case "offtoggle":
+      await sb.from("offers").update({ active: d.on === "1" }).eq("id", d.id);
+      return go("offers");
+    case "offdel":
+      if (!confirm("এই অফার মুছে ফেলবে?")) return;
+      await sb.from("offers").delete().eq("id", d.id);
+      return go("offers");
     case "pmdel":
       if (!confirm("এই পেমেন্ট নম্বর মুছে ফেলবে?")) return;
       await sb.from("payment_methods").delete().eq("id", d.id);
@@ -590,6 +654,7 @@ document.body.addEventListener("submit", e => {
   if (id === "npform") return doNewPass(e.target);
   if (id === "prodform") return saveProduct(e.target);
   if (id === "pmform") return savePayment(e.target);
+  if (id === "offerform") return saveOffer(e.target);
   if (id === "setform") return saveSettings(e.target);
   if (id === "staffchatform") return sendStaffChat(e.target);
 });
