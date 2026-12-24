@@ -508,11 +508,16 @@ function viewChat(){
     </div>
     <div style="margin-top:14px">${contactRow()}</div>`;
 }
+// স্টাফ বা সেলার গত ২৪ ঘণ্টায় উত্তর দিয়ে থাকলে সহায়ক বট চুপ থাকবে
+function staffReplied(){
+  const since = Date.now() - 24 * 60 * 60 * 1000;
+  return S.msgs.some(m => m.sender_role === "staff" && new Date(m.created_at).getTime() > since);
+}
 function paintChat(){
   const box = $("#chatbox");
   if (!box) return;
   const items = S.msgs.map(m => `<div class="bubble ${m.sender_role === "customer" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>স্টাফ</small>` : ""}${esc(m.body)}</div>`).join("");
-  box.innerHTML = (S.msgs.length ? items : `<div class="bubble bot"><small>সহায়ক</small>স্বাগতম! তোমার প্রশ্ন লেখো।</div>`) + (S.botLocal || []).map(b => `<div class="bubble bot"><small>সহায়ক</small>${esc(b)}</div>`).join("");
+  box.innerHTML = (S.msgs.length ? items : `<div class="bubble bot"><small>সহায়ক</small>স্বাগতম! তোমার প্রশ্ন লেখো।</div>`) + (!staffReplied() ? (S.botLocal || []) : []).map(b => `<div class="bubble bot"><small>সহায়ক</small>${esc(b)}</div>`).join("");
   box.scrollTop = box.scrollHeight;
 }
 async function sendChat(form){
@@ -522,7 +527,7 @@ async function sendChat(form){
   const { error } = await sb.from("chat_messages").insert({ thread_id: S.thread.id, sender_id: S.user.id, sender_role: "customer", body });
   if (error) return toast(error.message, "bad");
   await loadMsgs();
-  S.botLocal = [botReply(body)];
+  S.botLocal = staffReplied() ? [] : [botReply(body)];
   paintChat();
 }
 
