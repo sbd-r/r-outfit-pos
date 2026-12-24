@@ -361,12 +361,14 @@ async function vSettings(v){
     <p class="muted" style="font-size:14px">এই তথ্য গ্রাহকদের পেজে ফোন, WhatsApp ও চ্যাটে দেখাবে।</p>
     <form id="setform">
       ${SETTING_FIELDS.map(([k, l, t]) => `<div><label>${l}</label><input name="${k}" type="${t}" value="${esc(s[k] || "")}"></div>`).join("")}
+      <label class="check-row" style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" name="cod_enabled" value="true" ${s.cod_enabled === "true" ? "checked" : ""} style="width:auto"> ক্যাশ অন ডেলিভারি চালু থাকবে (গ্রাহক অনলাইনে অর্ডারে নগদে দিতে পারবে)</label>
       <div style="height:16px"></div><button class="btn">সেভ করো</button>
     </form></div>`;
 }
 async function saveSettings(form){
   const f = Object.fromEntries(new FormData(form));
   const rows = SETTING_FIELDS.map(([k]) => ({ key: k, value: (f[k] || "").trim(), updated_at: new Date().toISOString() }));
+  rows.push({ key: "cod_enabled", value: f.cod_enabled === "true" ? "true" : "false", updated_at: new Date().toISOString() });
   const { error } = await sb.from("shop_settings").upsert(rows, { onConflict: "key" });
   if (error) return toast(error.message, "bad");
   toast("সেটিংস সেভ হয়েছে");
@@ -386,18 +388,34 @@ async function vChat(v){
       </div>`).join("")}</div>`
     : `<div class="empty">এখনো কোনো গ্রাহক চ্যাট করেনি।</div>`;
 }
+/* ---------- brand message templates (R-OUTFIT voice) ---------- */
+const BRAND_TEMPLATES = [
+  { label: "অর্ডার নিশ্চিত", text: n => `প্রিয় ${n}, আপনার R-OUTFIT অর্ডারটি নিশ্চিত করা হয়েছে। ধন্যবাদ আমাদের সাথে থাকার জন্য। 🖤` },
+  { label: "ডেলিভারিতে আছে", text: n => `প্রিয় ${n}, আপনার অর্ডারটি এখন পথে আছে। অনুগ্রহ করে ফোন রিসিভ করুন। — R-OUTFIT` },
+  { label: "টাকা/TXN যাচাই", text: n => `প্রিয় ${n}, পেমেন্টের তথ্য (TXN ID) আরেকবার পাঠাবেন? যাচাই করে অর্ডার এগিয়ে নেওয়া হবে। — R-OUTFIT` },
+  { label: "নতুন অফার", text: n => `প্রিয় ${n}, R-OUTFIT-এ নতুন অফার চলছে! অ্যাপে অফার কার্ড দেখুন। সীমিত সময়, আজই ঘুরে আসুন। ✨` },
+  { label: "ধন্যবাদ", text: n => `প্রিয় ${n}, R-OUTFIT থেকে কেনাকাটার জন্য ধন্যবাদ। আবার আসবেন — আপনার স্টাইলই আমাদের গর্ব। 🖤` },
+];
+
 async function openThread(t, v){
   const { data: msgs } = await sb.from("chat_messages").select("*").eq("thread_id", t.id).order("created_at");
   SS.msgs = msgs || [];
   v.innerHTML = `<div class="section-title"><button class="btn ghost sm" data-act="backchat">← সব চ্যাট</button>
       <h3 style="margin:0">${esc(SS.threadCust[t.customer_id] || "গ্রাহক")}</h3></div>
     <div class="card">
+      <div class="seg" id="tplbar" style="flex-wrap:wrap;margin-bottom:10px">${BRAND_TEMPLATES.map((tp, i) => `<button type="button" class="btn ghost sm" data-tpl="${i}">${esc(tp.label)}</button>`).join("")}</div>
       <div class="chatbox" id="chatbox"></div>
       <form id="staffchatform" class="chatform">
         <textarea name="body" rows="1" placeholder="উত্তর লেখো…" maxlength="2000" required></textarea>
         <button class="btn">পাঠাও</button>
       </form>
     </div>`;
+  $("#tplbar")?.addEventListener("click", e => {
+    const b = e.target.closest("[data-tpl]"); if (!b) return;
+    const ta = $("#staffchatform textarea"); if (!ta) return;
+    ta.value = BRAND_TEMPLATES[+b.dataset.tpl].text(SS.threadCust[t.customer_id] || "");
+    ta.focus();
+  });
   paintStaffChat();
   if (SS.chatTimer) clearInterval(SS.chatTimer);
   SS.chatTimer = setInterval(async () => {

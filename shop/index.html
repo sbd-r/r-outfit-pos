@@ -25,6 +25,7 @@
   .contact{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 18px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 </head>
 <body class="has-bottombar">
 <header class="topbar">
@@ -278,9 +279,18 @@ function changeQty(id, d){
 
 /* ---------- cart & checkout (login optional) ---------- */
 function cartLines(){ return S.cart.map(l => ({ ...l, p: S.products.find(x => x.id === l.id) })).filter(l => l.p); }
+function readDraft(){
+  const g = id => document.getElementById(id)?.value;
+  S.draft = { name: g("ck_name"), phone: g("ck_phone"), addr: g("ck_addr"), txn: g("ck_txn") };
+}
+function payOptions(){
+  const opts = S.pay.map(m => ({ id: m.id, kind: m.kind, number: m.number, account_name: m.account_name }));
+  if (S.settings.cod_enabled === "true") opts.push({ id: "cod", kind: "cod" });
+  return opts;
+}
 function viewCart(){
-  const lines = cartLines();
   if (S.lastOrder) return orderDone();
+  const lines = cartLines();
   if (!lines.length) return `<div class="empty"><h3>কার্ট খালি</h3><p>কালেকশন থেকে প্রোডাক্ট যোগ করো।</p>
     <button class="btn" style="margin-top:10px" data-v="shop">কালেকশনে যাও</button></div>`;
   const total = lines.reduce((s, l) => s + l.p.sell_price * l.qty, 0);
@@ -292,9 +302,24 @@ function viewCart(){
       <b style="min-width:80px;text-align:right">${money(l.p.sell_price * l.qty)}</b></div></div>`).join("")}
     <div class="totalline"><span class="muted">মোট</span><span class="big">${money(total)}</span></div>
   </div>`;
-  const remembered = loadJSON("ro_form", {});
-  const name = S.me?.full_name || remembered.name || "";
-  const pay = S.pay.length ? S.pay.map(m => `
+  const saved = loadJSON("ro_form", {});
+  const d = S.draft || {};
+  const name = d.name ?? (S.me?.full_name || saved.name || "");
+  const phone = d.phone ?? (saved.phone || "");
+  const addr = d.addr ?? (saved.addr || "");
+  const txn = d.txn ?? "";
+  const opts = payOptions();
+  if (!opts.find(o => o.id === S.payPick)) S.payPick = opts[0]?.id || null;
+  const pick = opts.find(o => o.id === S.payPick);
+  const isCod = pick?.kind === "cod";
+  const pay = opts.length ? opts.map(m => m.kind === "cod" ? `
+    <label class="pay-opt ${S.payPick === m.id ? "active" : ""}">
+      <input type="radio" name="pm" value="${m.id}" ${S.payPick === m.id ? "checked" : ""}>
+      <div class="grow">
+        <div class="row between"><b>ক্যাশ অন ডেলিভারি</b><span class="meta">COD</span></div>
+        <div class="muted" style="font-size:13px">পণ্য হাতে পেয়ে টাকা দেবে। কোনো পেমেন্ট নম্বর লাগবে না।</div>
+      </div>
+    </label>` : `
     <label class="pay-opt ${S.payPick === m.id ? "active" : ""}">
       <input type="radio" name="pm" value="${m.id}" ${S.payPick === m.id ? "checked" : ""}>
       <div class="grow">
@@ -302,53 +327,97 @@ function viewCart(){
         <div class="num">${esc(m.number)}</div>
         <button type="button" class="link copy" data-copy="${esc(m.number)}">নম্বর কপি করো</button>
       </div>
-    </label>`).join("") : `<div class="notice">এখন অনলাইন পেমেন্ট নম্বর নেই। একটু পরে আবার চেষ্টা করো।</div>`;
+    </label>`).join("") : `<div class="notice">এখন অনলাইন পেমেন্ট চালু নেই। একটু পরে আবার চেষ্টা করো।</div>`;
+  const hint = isCod
+    ? `<p class="muted" style="font-size:14px">ক্যাশ অন ডেলিভারিতে ট্রানজেকশন আইডি লাগবে না। পণ্য পেয়ে <b class="gold">${money(total)}</b> দেবে।</p>`
+    : `<p class="muted" style="font-size:14px">উপরের নম্বরে <b class="gold">${money(total)}</b> পাঠাও, তারপর পাঠানোর ট্রানজেকশন আইডি নিচে লেখো।</p>`;
+  const txnField = isCod ? "" : `<div><label>ট্রানজেকশন আইডি</label><input id="ck_txn" value="${esc(txn)}" placeholder="যেমন 8K3D92LMQ"></div>`;
   const checkout = `<div class="card stack">
     <h3>অর্ডার নিশ্চিত করো</h3>
     <div><label>নাম</label><input id="ck_name" value="${esc(name)}"></div>
-    <div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(remembered.phone || "")}"></div>
-    <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2">${esc(remembered.addr || "")}</textarea></div>
+    <div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(phone)}"></div>
+    <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2">${esc(addr)}</textarea></div>
     <div><label>পেমেন্ট মাধ্যম</label>${pay}</div>
-    <p class="muted" style="font-size:14px">উপরের নম্বরে <b class="gold">${money(total)}</b> পাঠাও, তারপর পাঠানোর ট্রানজেকশন আইডি নিচে লেখো।</p>
-    <div><label>ট্রানজেকশন আইডি</label><input id="ck_txn" placeholder="যেমন 8K3D92LMQ"></div>
-    <button class="btn block" data-act="place" ${S.pay.length ? "" : "disabled"}>অর্ডার পাঠাও · ${money(total)}</button>
+    ${hint}
+    ${txnField}
+    <button class="btn block" data-act="place" ${opts.length ? "" : "disabled"}>অর্ডার পাঠাও · ${money(total)}</button>
     ${S.me ? "" : `<p class="muted" style="font-size:12.5px;margin:0">লগইন না করেও অর্ডার দেওয়া যাবে। অর্ডার নাম্বার আর মোবাইল দিয়ে পরে স্ট্যাটাস দেখতে পারবে।</p>`}
   </div>`;
   return `<div class="pos"><div>${items}</div><div>${checkout}</div></div>`;
 }
+function receiptHTML(o){
+  const rule = `<div style="height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:16px 0"></div>`;
+  const shopLine = S.settings.shop_phone || S.settings.whatsapp
+    ? `যোগাযোগ: ${esc(S.settings.shop_phone || S.settings.whatsapp)}` : "";
+  return `<div id="receipt" style="width:100%;max-width:380px;margin:0 auto;padding:22px;border-radius:22px;border:1.5px solid #d4af5a;background:radial-gradient(420px 220px at 90% -10%,rgba(212,175,90,.22),transparent 60%),linear-gradient(170deg,#1b1a16,#0a0a0c);color:#f4efe4;font-family:'Hind Siliguri',system-ui,sans-serif">
+    <div style="text-align:center"><img src="../logo.png" alt="R-OUTFIT" crossorigin="anonymous" style="width:150px;height:auto"></div>
+    <div style="text-align:center;letter-spacing:.3em;font-size:11px;color:#f3dc92;margin-top:6px">অর্ডার রিসিট</div>
+    <div style="text-align:center;font-size:30px;font-weight:700;margin:6px 0 2px;background:linear-gradient(135deg,#f5dd95,#d4af5a 50%,#9a7422);-webkit-background-clip:text;background-clip:text;color:transparent">${orderNo(o.no)}</div>
+    <div style="text-align:center;font-size:12px;color:#9b958a">${new Date().toLocaleString("bn-BD", { dateStyle: "medium", timeStyle: "short" })}</div>
+    ${rule}
+    <div style="font-size:14px;line-height:1.6"><div>গ্রাহক: <b>${esc(o.name)}</b></div><div>মোবাইল: ${esc(o.phone)}</div><div style="color:#9b958a">${esc(o.addr)}</div></div>
+    ${rule}
+    ${o.items.map(i => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("")}
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:12px;border-top:1px solid #33333d"><span style="color:#9b958a">মোট</span><span style="font-size:24px;font-weight:700;color:#f3dc92">${money(o.total)}</span></div>
+    <div style="font-size:13px;color:#9b958a;margin-top:6px">পেমেন্ট: ${esc(o.pay)}${o.txn ? ` · TXN ${esc(o.txn)}` : ""}</div>
+    ${rule}
+    <div style="text-align:center;font-size:13px;color:#d6d0c4">${shopLine}</div>
+    <div style="text-align:center;font-size:13px;color:#f3dc92;margin-top:6px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
+  </div>`;
+}
 function orderDone(){
-  const o = S.lastOrder;
-  return `<div class="auth" style="max-width:520px"><div class="card stack" style="text-align:center">
-    <div class="badge ok" style="margin:0 auto">অর্ডার পাঠানো হয়েছে</div>
-    <h2 style="margin:10px 0 0;color:var(--gold-2)">${orderNo(o.no)}</h2>
-    <p class="muted" style="margin:0">এই অর্ডার নাম্বারটি রাখো। আমরা পেমেন্ট যাচাই করে যোগাযোগ করব।</p>
-    <button class="btn block" data-v="orders">অর্ডার স্ট্যাটাস দেখো</button>
-    <button class="btn ghost block" data-act="newshop">আরও কেনাকাটা করো</button>
-  </div></div>`;
+  return `<div class="auth" style="max-width:460px">
+    <div class="badge ok" style="margin:0 auto 14px;display:block;width:max-content">অর্ডার পাঠানো হয়েছে</div>
+    ${receiptHTML(S.lastOrder)}
+    <div class="stack" style="margin-top:14px">
+      <button class="btn block" data-act="savereceipt">রিসিট ছবি হিসেবে সেভ করো</button>
+      <button class="btn ghost block" data-v="orders">অর্ডার স্ট্যাটাস দেখো</button>
+      <button class="btn ghost block" data-act="newshop">আরও কেনাকাটা করো</button>
+    </div></div>`;
+}
+async function saveReceipt(){
+  const el = document.getElementById("receipt");
+  if (!el || !window.html2canvas) return toast("রিসিট সেভ করা যাচ্ছে না", "bad");
+  try{
+    const c = await html2canvas(el, { backgroundColor: "#0a0a0c", scale: 2, useCORS: true });
+    const a = document.createElement("a");
+    a.download = `R-OUTFIT-${S.lastOrder.no}.png`;
+    a.href = c.toDataURL("image/png");
+    a.click();
+  }catch(err){ toast("ছবি বানানো যায়নি, আবার চেষ্টা করো", "bad"); }
 }
 async function placeOrder(){
   const name = $("#ck_name").value.trim();
   const phone = $("#ck_phone").value.trim();
   const addr = $("#ck_addr").value.trim();
-  const txn = $("#ck_txn").value.trim();
-  const picked = S.pay.find(m => m.id === S.payPick);
+  const txn = ($("#ck_txn")?.value || "").trim();
+  const picked = payOptions().find(o => o.id === S.payPick);
   if (!name || !phone || !addr) return toast("নাম, মোবাইল ও ঠিকানা লেখো", "bad");
   if (!picked) return toast("পেমেন্ট মাধ্যম বাছাই করো", "bad");
-  if (!txn) return toast("ট্রানজেকশন আইডি লেখো", "bad");
+  const isCod = picked.kind === "cod";
+  if (!isCod && !txn) return toast("ট্রানজেকশন আইডি লেখো", "bad");
+  const lines = cartLines();
+  const total = lines.reduce((s, l) => s + l.p.sell_price * l.qty, 0);
   const btn = document.querySelector('[data-act="place"]');
   btn.disabled = true;
   const { data, error } = await sb.rpc("place_online_order_v2", {
     p_name: name, p_phone: phone, p_address: addr,
     p_items: S.cart.map(l => ({ product_id: l.id, qty: l.qty })),
-    p_pay_kind: picked.kind, p_txn: txn
+    p_pay_kind: picked.kind, p_txn: isCod ? "" : txn
   });
   btn.disabled = false;
   if (error) return toast(error.message, "bad");
   saveJSON("ro_form", { name, phone, addr });
   S.track = [{ no: data, phone }, ...S.track.filter(t => t.no !== data)].slice(0, 15);
   saveJSON("ro_track", S.track);
+  S.lastOrder = {
+    no: data, name, phone, addr, total,
+    items: lines.map(l => ({ name: l.p.name, qty: l.qty, price: l.p.sell_price })),
+    pay: PAY_LABEL[picked.kind] || picked.kind,
+    txn: isCod ? "" : txn
+  };
   S.cart = []; saveJSON("ro_cart", S.cart);
-  S.lastOrder = { no: data };
+  S.draft = null;
   await loadShop();
   render();
   toast("অর্ডার পাঠানো হয়েছে");
@@ -544,6 +613,7 @@ $("#app").addEventListener("click", e => {
   if (d.act === "signout") return signOut();
   if (d.act === "forgot") return forgot();
   if (d.act === "place") return placeOrder();
+  if (d.act === "savereceipt") return saveReceipt();
   if (d.act === "newshop"){ S.lastOrder = null; return go("shop"); }
   if (d.act === "account") return go("account");
   if (d.v) return go(d.v);
@@ -553,8 +623,9 @@ $("#app").addEventListener("input", e => {
 });
 $("#app").addEventListener("change", e => {
   if (e.target.name === "pm"){
+    readDraft();
     S.payPick = e.target.value;
-    $$(".pay-opt").forEach(el => el.classList.toggle("active", el.querySelector("input").checked));
+    render();
   }
 });
 $("#app").addEventListener("submit", e => {

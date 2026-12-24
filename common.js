@@ -17,7 +17,7 @@ const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.
 const monthStart = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 const sum = (a, k) => (a || []).reduce((s, x) => s + Number(x[k] || 0), 0);
 
-const PAY_LABEL = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", bank: "ব্যাংক", cash: "ক্যাশ", card: "কার্ড", online: "অনলাইন" };
+const PAY_LABEL = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", bank: "ব্যাংক", cash: "ক্যাশ", card: "কার্ড", online: "অনলাইন", cod: "ক্যাশ অন ডেলিভারি" };
 const PAY_NAME = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", bank: "ব্যাংক একাউন্ট" };
 
 function toast(msg, type = "ok") {
