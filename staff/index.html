@@ -42,8 +42,8 @@ const SS = {
   products: [], cart: [], cust: "", q: "",
   thread: null, msgs: [], threadCust: {}, chatTimer: null,
 };
-const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["prod","প্রোডাক্ট"],["offers","অফার"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও ইনকাম"],["sales","সব বিক্রি"],["settings","সেটিংস"]];
-const SELLER_TABS = [["pos","বিক্রি"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["mine","আমার বিক্রি ও কমিশন"]];
+const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["prod","প্রোডাক্ট"],["reviews","রেটিং ও রিভিউ"],["offers","অফার"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও ইনকাম"],["sales","সব বিক্রি"],["settings","সেটিংস"]];
+const SELLER_TABS = [["pos","বিক্রি"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["reviews","রেটিং ও রিভিউ"],["mine","আমার বিক্রি ও কমিশন"]];
 const KIND_OPTS = [["bkash","bKash"],["nagad","Nagad"],["rocket","Rocket"],["bank","ব্যাংক একাউন্ট"]];
 
 /* ---------- boot & auth ---------- */
@@ -143,7 +143,7 @@ async function go(view){
   $$("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.tab === view));
   const v = $("#view");
   v.innerHTML = `<div class="empty">লোড হচ্ছে…</div>`;
-  const fn = { dash: vDash, online: vOnline, prod: vProd, offers: vOffers, pay: vPay, staff: vStaff, sales: vSales, settings: vSettings,
+  const fn = { dash: vDash, online: vOnline, prod: vProd, reviews: vReviews, offers: vOffers, pay: vPay, staff: vStaff, sales: vSales, settings: vSettings,
     chat: vChat, pos: vPos, mine: vMine }[view];
   if (fn) await fn(v);
 }
@@ -226,6 +226,36 @@ async function vProd(v){
           <button class="btn ${p.active ? "danger" : "ghost"} sm" data-act="toggleprod" data-id="${p.id}" data-on="${p.active ? 0 : 1}">${p.active ? "বন্ধ" : "চালু"}</button></div></td>
       </tr>`).join("")}
     </table></div>`;
+}
+
+/* ---------- owner & seller: customer ratings and reviews ---------- */
+async function vReviews(v){
+  const [{ data: revs }, { data: ps }] = await Promise.all([
+    sb.from("product_reviews").select("*").order("created_at", { ascending: false }).limit(200),
+    sb.from("pos_products").select("id,name")
+  ]);
+  const names = Object.fromEntries((ps || []).map(p => [p.id, p.name]));
+  v.innerHTML = revs?.length
+    ? `<div class="section-title"><h3>গ্রাহকদের রেটিং ও রিভিউ</h3><span class="muted" style="font-size:13px">${revs.length} টি</span></div>
+      ${revs.map(r => `<form class="card rv" data-id="${r.id}" style="margin-bottom:12px">
+        <div class="row between" style="margin-bottom:8px"><div><b>${esc(names[r.product_id] || "প্রোডাক্ট")}</b>
+          <div class="muted" style="font-size:12.5px">${esc(r.reviewer_name)} · ${fmtTime(r.created_at)}</div></div>
+          <select name="rating" style="width:auto">${[5,4,3,2,1].map(n => `<option value="${n}" ${r.rating === n ? "selected" : ""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></div>
+        <textarea name="comment" rows="2" maxlength="500">${esc(r.comment || "")}</textarea>
+        <div class="row" style="margin-top:8px"><button class="btn sm">সেভ করো</button>
+          <button type="button" class="btn danger sm" data-act="rvdel" data-id="${r.id}">মুছে ফেলো</button></div>
+      </form>`).join("")}`
+    : `<div class="empty">এখনো কোনো রেটিং নেই।</div>`;
+}
+async function saveReview(f){
+  const fd = new FormData(f);
+  const { error } = await sb.from("product_reviews").update({
+    rating: Number(fd.get("rating")),
+    comment: String(fd.get("comment") || "").trim().slice(0, 500) || null,
+    updated_at: new Date().toISOString()
+  }).eq("id", f.dataset.id);
+  if (error) return toast(error.message, "bad");
+  toast("রিভিউ আপডেট হয়েছে");
 }
 
 /* ---------- owner: offers shown on the customer page ---------- */
@@ -615,6 +645,12 @@ document.body.addEventListener("click", async e => {
       await sb.from("online_orders").update({ status: "cancelled" }).eq("id", d.id);
       toast("অর্ডার বাতিল হয়েছে");
       return go("online");
+    case "rvdel":
+      if (!confirm("এই রিভিউটি মুছে ফেলবে?")) return;
+      { const { error } = await sb.from("product_reviews").delete().eq("id", d.id);
+        if (error) return toast(error.message, "bad");
+        toast("রিভিউ মুছে গেছে");
+        return go("reviews"); }
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
     case "toggleprod":
@@ -663,6 +699,7 @@ document.body.addEventListener("keydown", e => {
 });
 document.body.addEventListener("submit", e => {
   e.preventDefault();
+  if (e.target.classList.contains("rv")) return saveReview(e.target);
   const id = e.target.id;
   if (id === "authform") return doAuth(e.target);
   if (id === "npform") return doNewPass(e.target);
