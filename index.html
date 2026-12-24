@@ -459,7 +459,7 @@ async function sellerView(t){
     return;
   }
 
-  const {data}=await sb.from("products").select("*").eq("active",true).gt("stock",0).order("name");
+  const {data}=await sb.from("pos_products").select("*").order("name");
   products=data||[];
   cart=[];
   v.innerHTML=`
@@ -494,7 +494,7 @@ async function sellerView(t){
 function drawList(){
   const q=($("#q").value||"").toLowerCase();
   const list=products.filter(p=>p.name.toLowerCase().includes(q)||(p.sku||"").toLowerCase().includes(q));
-  $("#plist").innerHTML=list.length?list.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)} · স্টক ${p.stock}</small></button>`).join(""):`<p class="muted">কোনো প্রোডাক্ট নেই</p>`;
+  $("#plist").innerHTML=list.length?list.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)} · স্টক ${p.stock}</small><small>কমিশন ${money(p.commission_per_unit)}</small></button>`).join(""):`<p class="muted">কোনো প্রোডাক্ট নেই</p>`;
   $("#plist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>addToCart(b.dataset.id));
 }
 
@@ -520,7 +520,7 @@ function totals(){
   cart.forEach(l=>{
     const p=products.find(x=>x.id===l.id);
     tot+=p.sell_price*l.qty;
-    comm+=Math.max(0,(p.sell_price-p.buy_price)*l.qty)*p.commission_percent/100;
+    comm+=Number(p.commission_per_unit||0)*l.qty;
   });
   return {tot,comm};
 }
@@ -533,7 +533,7 @@ function drawCart(){
     box.innerHTML=cart.map(l=>{
       const p=products.find(x=>x.id===l.id);
       return `<div class="cart-line">
-        <div>${esc(p.name)}<br><small class="muted">${money(p.sell_price)}</small></div>
+        <div>${esc(p.name)}<br><small class="muted">${money(p.sell_price)} · কমিশন ${money(p.commission_per_unit)}</small></div>
         <div class="row">
           <button class="ghost" data-m="${l.id}" data-q="${l.qty-1}">−</button>
           <span>${l.qty}</span>
@@ -579,7 +579,7 @@ async function checkout(){
   cart=[];
   $("#cust").value="";
   $("#res").innerHTML=`<span class="pill ok">বিক্রি সম্পন্ন হয়েছে</span>`;
-  const {data}=await sb.from("products").select("*").eq("active",true).gt("stock",0).order("name");
+  const {data}=await sb.from("pos_products").select("*").order("name");
   products=data||[];
   drawList();
   drawCart();
