@@ -208,15 +208,25 @@ async function loadThread(){
   await loadMsgs();
 }
 // লগইন ছাড়া গ্রাহকের জন্য এই ব্রাউজারের আলাদা টোকেন
+function newUUID(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16);
+  });
+}
 function guestToken(){
-  let t = localStorage.getItem("ro_guest");
-  if (!t){ t = crypto.randomUUID(); localStorage.setItem("ro_guest", t); }
+  let t = null;
+  try { t = localStorage.getItem("ro_guest"); } catch (e) {}
+  if (!t){ t = newUUID(); try { localStorage.setItem("ro_guest", t); } catch (e) {} }
   return t;
 }
 async function loadMsgs(){
   if (!S.me){
-    const { data, error } = await sb.rpc("guest_chat_messages", { p_token: guestToken() });
-    if (!error) S.msgs = data || [];
+    try {
+      const { data, error } = await sb.rpc("guest_chat_messages", { p_token: guestToken() });
+      if (error) toast("চ্যাট লোড হয়নি: " + error.message, "bad");
+      else S.msgs = data || [];
+    } catch (err) { toast("চ্যাট লোড হয়নি, ইন্টারনেট দেখো", "bad"); }
     return;
   }
   if (!S.thread) return;
@@ -240,7 +250,7 @@ async function go(v){
   if (v === "orders") await loadOrders().catch(() => {});
   if (v === "cart") await loadPay();
   if (v === "chat"){
-    if (S.me) await loadThread(); else await loadMsgs();
+    try { if (S.me) await loadThread(); else await loadMsgs(); } catch (err) {}
     if (!S.chatTimer) S.chatTimer = setInterval(async () => { if (S.view === "chat"){ await loadMsgs(); paintChat(); } }, 6000);
   }
   render();
