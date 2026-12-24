@@ -11,6 +11,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<style>
+  .chatbox{display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow:auto;padding:4px 2px 10px}
+  .bubble{max-width:78%;padding:10px 14px;border-radius:16px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
+  .bubble.me{align-self:flex-end;background:var(--gold-grad);color:#16130a;border-bottom-right-radius:4px}
+  .bubble.them{align-self:flex-start;background:#1c1c22;border:1px solid var(--line-2);border-bottom-left-radius:4px}
+  .bubble small{display:block;font-size:11px;opacity:.7;margin-bottom:3px}
+  .chatform{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
+  .chatform textarea{resize:none;min-height:44px;max-height:120px}
+  .thread{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer;gap:10px}
+  .thread:hover{background:#15151a}
+  .thread:last-child{border-bottom:0}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 </head>
 <body>
@@ -24,21 +36,18 @@
 <script>
 const SS = {
   user: null, profile: null, view: null,
-  authMode: "login",
-  editId: null,
+  authMode: "login", editId: null,
   products: [], cart: [], cust: "", q: "",
-  pm: [],
+  thread: null, msgs: [], threadCust: {}, chatTimer: null,
 };
-const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["prod","প্রোডাক্ট"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও বেতন"],["sales","সব বিক্রি"]];
-const SELLER_TABS = [["pos","বিক্রি"],["mine","আমার বিক্রি ও কমিশন"]];
+const OWNER_TABS = [["dash","ড্যাশবোর্ড"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["prod","প্রোডাক্ট"],["pay","পেমেন্ট নম্বর"],["staff","সেলার ও ইনকাম"],["sales","সব বিক্রি"],["settings","সেটিংস"]];
+const SELLER_TABS = [["pos","বিক্রি"],["online","অনলাইন অর্ডার"],["chat","চ্যাট"],["mine","আমার বিক্রি ও কমিশন"]];
+const KIND_OPTS = [["bkash","bKash"],["nagad","Nagad"],["rocket","Rocket"],["bank","ব্যাংক একাউন্ট"]];
 
-/* ---------- boot ---------- */
+/* ---------- boot & auth ---------- */
 async function boot(){
-  if (isRecoveryLink()){
-    const { data: { session } } = await sb.auth.getSession();
-    if (session) return renderRecovery();
-  }
   const { data: { session } } = await sb.auth.getSession();
+  if (isRecoveryLink() && session) return renderRecovery();
   if (!session) return renderLogin();
   await loadProfile();
 }
@@ -48,33 +57,20 @@ async function loadProfile(){
   SS.user = user;
   const { data: p } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
   SS.profile = p;
-  if (!p) return message("প্রোফাইল পাওয়া যায়নি। মালিককে জানাও।");
-  if (p.role === "customer") return message("এটি গ্রাহক অ্যাকাউন্ট। গ্রাহক পেজে যাও।", true);
+  if (!p) return message("প্রোফাইল পাওয়া যায়নি। মালিককে জানাও।", true);
+  if (p.removed) return message("তোমার অ্যাকাউন্ট সরানো হয়েছে। মালিকের সাথে যোগাযোগ করো।", true);
+  if (p.role === "customer") return message("এটি গ্রাহক অ্যাকাউন্ট। গ্রাহক পেজে যাও।", true, true);
   if (!p.active) return message("তোমার অ্যাকাউন্ট মালিকের অনুমোদনের অপেক্ষায় আছে। অনুমোদন হলে আবার লগইন করো।", true);
-  renderHeader();
+  $("#who").innerHTML = `<span>${esc(p.full_name)}</span><span class="badge gold">${p.role === "owner" ? "মালিক" : "সেলার"}</span><button class="btn ghost sm" data-act="signout">বের হও</button>`;
   const tabs = p.role === "owner" ? OWNER_TABS : SELLER_TABS;
-  SS.view = tabs[0][0];
-  renderShell(tabs);
-  go(SS.view);
+  $("#app").innerHTML = `<div class="tabs" id="tabs">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}">${l}</button>`).join("")}</div><div id="view"></div>`;
+  go(tabs[0][0]);
 }
-
-function renderHeader(){
-  $("#who").innerHTML = SS.profile
-    ? `<span>${esc(SS.profile.full_name)}</span><span class="badge gold">${SS.profile.role === "owner" ? "মালিক" : "সেলার"}</span><button class="btn ghost sm" data-act="signout">বের হও</button>`
-    : "";
-}
-
-function renderShell(tabs){
-  $("#app").innerHTML = `<div class="tabs" id="tabs">${tabs.map(([k,l]) => `<button class="tab" data-tab="${k}">${l}</button>`).join("")}</div><div id="view"></div>`;
-}
-
-function message(text, withSignout){
+function message(text, withSignout, customerLink){
   $("#who").innerHTML = withSignout && SS.user ? `<button class="btn ghost sm" data-act="signout">বের হও</button>` : "";
   $("#app").innerHTML = `<div class="auth"><div class="card stack"><div class="notice">${esc(text)}</div>
-    ${withSignout && SS.profile?.role === "customer" ? `<a class="btn block" href="index.html">গ্রাহক পেজে যাও</a>` : ""}</div></div>`;
+    ${customerLink ? `<a class="btn block" href="index.html">গ্রাহক পেজে যাও</a>` : ""}</div></div>`;
 }
-
-/* ---------- auth ---------- */
 function renderLogin(){
   $("#who").innerHTML = "";
   const signup = SS.authMode === "signup";
@@ -93,7 +89,8 @@ function renderLogin(){
         <div style="height:16px"></div>
         <button class="btn block">${signup ? "অ্যাকাউন্ট খোলো" : "লগইন করো"}</button>
       </form>
-      ${!signup ? `<div style="text-align:center;margin-top:12px"><button class="link" data-act="forgot">পাসওয়ার্ড ভুলে গেছি</button></div>` : `<p class="muted" style="font-size:13px;margin-top:12px">সেলার অ্যাকাউন্ট খুললে মালিক অনুমোদন দিলে তুমি বিক্রি শুরু করতে পারবে।</p>`}
+      ${!signup ? `<div style="text-align:center;margin-top:12px"><button class="link" data-act="forgot">পাসওয়ার্ড ভুলে গেছি</button></div>`
+        : `<p class="muted" style="font-size:13px;margin-top:12px">সেলার অ্যাকাউন্ট খুললে মালিক অনুমোদন দিলে তুমি কাজ শুরু করতে পারবে।</p>`}
     </div></div>`;
 }
 function renderRecovery(){
@@ -103,14 +100,12 @@ function renderRecovery(){
     <form id="npform"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" minlength="8" required>
     <div style="height:16px"></div><button class="btn block">সেভ করো</button></form></div></div>`;
 }
-
 async function doAuth(form){
   const f = new FormData(form);
   const email = f.get("email").trim(), password = f.get("pw");
   if (SS.authMode === "login"){
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return toast(/invalid login/i.test(error.message) ? "ইমেইল বা পাসওয়ার্ড ভুল" : error.message, "bad");
-    history.replaceState(null, "", location.pathname);
     return loadProfile();
   }
   const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: f.get("name").trim() } } });
@@ -134,17 +129,20 @@ async function forgot(){
 }
 async function signOut(){
   await sb.auth.signOut();
-  SS.user = null; SS.profile = null; SS.cart = []; SS.editId = null;
+  clearInterval(SS.chatTimer);
+  SS.user = null; SS.profile = null; SS.cart = []; SS.editId = null; SS.thread = null;
   renderLogin();
 }
 
 /* ---------- navigation ---------- */
 async function go(view){
   SS.view = view;
+  if (SS.chatTimer && view !== "chat"){ clearInterval(SS.chatTimer); SS.chatTimer = null; SS.thread = null; }
   $$("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.tab === view));
   const v = $("#view");
   v.innerHTML = `<div class="empty">লোড হচ্ছে…</div>`;
-  const fn = { dash: vDash, online: vOnline, prod: vProd, pay: vPay, staff: vStaff, sales: vSales, pos: vPos, mine: vMine }[view];
+  const fn = { dash: vDash, online: vOnline, prod: vProd, pay: vPay, staff: vStaff, sales: vSales, settings: vSettings,
+    chat: vChat, pos: vPos, mine: vMine }[view];
   if (fn) await fn(v);
 }
 
@@ -167,26 +165,28 @@ async function vDash(v){
     ${low?.length ? `<div class="tbl-wrap"><table>${low.map(p => `<tr><td>${esc(p.name)}</td><td><span class="badge warn">${p.stock} টি</span></td></tr>`).join("")}</table></div>` : `<p class="muted">কোনো কম স্টক নেই।</p>`}`;
 }
 
-/* ---------- owner: online orders ---------- */
+/* ---------- online orders (owner: pick seller; seller: confirms for self) ---------- */
 async function vOnline(v){
+  const isOwner = SS.profile.role === "owner";
   const [{ data: orders }, { data: sellers }] = await Promise.all([
     sb.from("online_orders").select("*").order("created_at", { ascending: false }).limit(100),
-    sb.from("profiles").select("id,full_name").eq("role", "seller").eq("active", true)
+    isOwner ? sb.from("profiles").select("id,full_name").eq("role", "seller").eq("active", true).eq("removed", false) : Promise.resolve({ data: [] })
   ]);
   if (!orders?.length){ v.innerHTML = `<div class="empty">কোনো অনলাইন অর্ডার নেই।</div>`; return; }
   v.innerHTML = `<div class="stack">${orders.map(o => {
     const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
+    const picker = isOwner
+      ? `<select data-seller="${o.id}" style="max-width:260px"><option value="">সেলার বাছাই করো</option>${(sellers || []).map(s => `<option value="${s.id}">${esc(s.full_name)}</option>`).join("")}</select>` : "";
     return `<div class="card order">
-      <div class="row between"><b>${esc(o.customer_name)}</b>${statusBadge(o.status)}</div>
+      <div class="row between"><b>R-${o.order_no ?? ""} · ${esc(o.customer_name)}</b>${statusBadge(o.status)}</div>
       <div class="muted" style="font-size:13px">${esc(o.phone)} · ${fmtTime(o.created_at)}</div>
       <div class="muted" style="font-size:13px">${esc(o.address)}</div>
       <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
       <div class="kv"><span>পেমেন্ট</span><span>${esc(PAY_LABEL[o.payment_method] || "-")} · TXN <b class="gold">${esc(o.txn_id || "-")}</b></span></div>
       <div class="kv"><span>মোট</span><b class="gold">${money(total)}</b></div>
-      ${o.status === "new" ? `<div class="row" style="margin-top:12px">
-        <select data-seller="${o.id}" style="max-width:260px"><option value="">সেলার বাছাই করো</option>${(sellers || []).map(s => `<option value="${s.id}">${esc(s.full_name)}</option>`).join("")}</select>
+      ${o.status === "new" ? `<div class="row" style="margin-top:12px">${picker}
         <button class="btn sm" data-act="confirm" data-id="${o.id}">পেমেন্ট ঠিক · নিশ্চিত</button>
-        <button class="btn danger sm" data-act="cancel" data-id="${o.id}">বাতিল</button></div>` : ""}
+        ${isOwner ? `<button class="btn danger sm" data-act="cancel" data-id="${o.id}">বাতিল</button>` : ""}</div>` : ""}
     </div>`;
   }).join("")}</div>`;
 }
@@ -194,8 +194,8 @@ async function vOnline(v){
 /* ---------- owner: products ---------- */
 async function vProd(v){
   const { data: ps } = await sb.from("products").select("*").order("created_at", { ascending: false });
-  SS.prods = Object.fromEntries((ps || []).map(p => [p.id, p]));
-  const ed = SS.editId ? SS.prods[SS.editId] : null;
+  const byId = Object.fromEntries((ps || []).map(p => [p.id, p]));
+  const ed = SS.editId ? byId[SS.editId] : null;
   const f = ed || {};
   v.innerHTML = `
     <div class="card" style="margin-bottom:22px">
@@ -209,7 +209,7 @@ async function vProd(v){
         <div><label>লাভের কত % সেলার পাবে</label><input name="commission_percent" type="number" step="0.01" min="0" max="100" required value="${f.commission_percent ?? 10}"></div>
         <div><label>স্টক</label><input name="stock" type="number" min="0" required value="${f.stock ?? 0}"></div>
         <div><label>ছবি ${ed ? "(বদলাতে চাইলে নতুন দাও)" : ""}</label><input type="file" name="image" accept="image/*"></div>
-        <div style="align-self:end;padding-bottom:4px"><button class="btn" id="pbtn">${ed ? "আপডেট করো" : "সেভ করো"}</button></div>
+        <div style="align-self:end;padding-bottom:4px"><button class="btn">${ed ? "আপডেট করো" : "সেভ করো"}</button></div>
       </form>
     </div>
     <div class="section-title"><h3>প্রোডাক্ট তালিকা</h3><span class="muted" style="font-size:13px">${(ps || []).length} টি</span></div>
@@ -227,7 +227,6 @@ async function vProd(v){
 }
 
 /* ---------- owner: payment numbers ---------- */
-const KIND_OPTS = [["bkash","bKash"],["nagad","Nagad"],["rocket","Rocket"],["bank","ব্যাংক একাউন্ট"]];
 async function vPay(v){
   const { data: pm } = await sb.from("payment_methods").select("*").order("created_at");
   v.innerHTML = `
@@ -253,26 +252,32 @@ async function vPay(v){
       </tr>`).join("")}</table></div>` : `<div class="empty">এখনো কোনো পেমেন্ট নম্বর যোগ করা হয়নি।</div>`}`;
 }
 
-/* ---------- owner: sellers & salary ---------- */
+/* ---------- owner: sellers, salary, income, remove ---------- */
 async function vStaff(v){
   const [{ data: ps }, { data: m }] = await Promise.all([
-    sb.from("profiles").select("*").neq("role", "customer").order("created_at"),
-    sb.from("sales").select("seller_id,total_commission").gte("created_at", monthStart())
+    sb.from("profiles").select("*").in("role", ["owner","seller"]).eq("removed", false).order("created_at"),
+    sb.from("sales").select("seller_id,total,total_commission").gte("created_at", monthStart())
   ]);
-  const comm = {};
-  (m || []).forEach(x => comm[x.seller_id] = (comm[x.seller_id] || 0) + Number(x.total_commission));
+  const comm = {}, sales = {};
+  (m || []).forEach(x => {
+    comm[x.seller_id] = (comm[x.seller_id] || 0) + Number(x.total_commission);
+    sales[x.seller_id] = (sales[x.seller_id] || 0) + Number(x.total);
+  });
   v.innerHTML = `
-    <p class="muted" style="font-size:14px">নতুন সেলার নিজে সাইনআপ করে। এখানে অনুমোদন দাও আর মাসিক বেতন ঠিক করো।</p>
+    <p class="muted" style="font-size:14px">সেলার নিজে সাইনআপ করে। এখানে অনুমোদন দাও, বেতন ঠিক করো, আর ইনকাম দেখো। সেলার সরালে তার লগইন বন্ধ হবে।</p>
     <div class="tbl-wrap"><table>
-      <tr><th>নাম</th><th>ভূমিকা</th><th>মাসিক বেতন (৳)</th><th>এই মাসের কমিশন</th><th>মোট প্রদেয়</th><th>অবস্থা</th><th></th></tr>
+      <tr><th>নাম</th><th>ভূমিকা</th><th>মাসিক বেতন (৳)</th><th>এই মাসের বিক্রি</th><th>এই মাসের কমিশন</th><th>মোট প্রদেয়</th><th>অবস্থা</th><th></th></tr>
       ${(ps || []).map(p => `<tr>
         <td>${esc(p.full_name)}</td>
         <td>${p.role === "owner" ? "মালিক" : "সেলার"}</td>
-        <td><input type="number" min="0" step="100" value="${p.monthly_salary ?? 0}" data-sal="${p.id}" style="width:130px"></td>
+        <td><input type="number" min="0" step="100" value="${p.monthly_salary ?? 0}" data-sal="${p.id}" style="width:120px"></td>
+        <td>${money(sales[p.id] || 0)}</td>
         <td>${money(comm[p.id] || 0)}</td>
         <td><b class="gold">${money(Number(p.monthly_salary || 0) + (comm[p.id] || 0))}</b></td>
         <td>${p.active ? `<span class="badge ok">সক্রিয়</span>` : `<span class="badge warn">অপেক্ষমাণ</span>`}</td>
-        <td>${p.id === SS.user.id ? "" : `<button class="btn ${p.active ? "danger" : ""} sm" data-act="approve" data-id="${p.id}" data-on="${p.active ? 0 : 1}">${p.active ? "বন্ধ করো" : "অনুমোদন"}</button>`}</td>
+        <td>${p.id === SS.user.id || p.role === "owner" ? "" : `<div class="row">
+          <button class="btn ${p.active ? "danger" : ""} sm" data-act="approve" data-id="${p.id}" data-on="${p.active ? 0 : 1}">${p.active ? "বন্ধ করো" : "অনুমোদন"}</button>
+          <button class="btn danger sm" data-act="remove" data-id="${p.id}" data-name="${esc(p.full_name)}">রিমুভ</button></div>`}</td>
       </tr>`).join("")}
     </table></div>`;
 }
@@ -287,6 +292,83 @@ async function vSales(v){
     ${ss.map(s => `<tr><td>${fmtTime(s.created_at)}</td><td>${esc(s.profiles?.full_name)}</td><td>${esc(s.customer_name || "-")}</td>
       <td>${esc(PAY_LABEL[s.payment_method] || s.payment_method)}</td><td>${money(s.total)}</td><td>${money(s.total_commission)}</td></tr>`).join("")}
   </table></div>` : `<div class="empty">এখনো কোনো বিক্রি নেই।</div>`;
+}
+
+/* ---------- owner: settings (phone, WhatsApp, address, hours) ---------- */
+const SETTING_FIELDS = [
+  ["shop_phone","দোকানের ফোন নম্বর","tel"],
+  ["whatsapp","WhatsApp নম্বর (দেশের কোড সহ, যেমন 8801XXXXXXXXX)","tel"],
+  ["shop_address","দোকানের ঠিকানা","text"],
+  ["shop_hours","খোলার সময় (যেমন সকাল ১০টা – রাত ৯টা)","text"],
+];
+async function vSettings(v){
+  const { data } = await sb.from("shop_settings").select("key,value");
+  const s = Object.fromEntries((data || []).map(r => [r.key, r.value]));
+  v.innerHTML = `<div class="card" style="max-width:640px">
+    <h3>দোকানের তথ্য</h3>
+    <p class="muted" style="font-size:14px">এই তথ্য গ্রাহকদের পেজে ফোন, WhatsApp ও চ্যাটে দেখাবে।</p>
+    <form id="setform">
+      ${SETTING_FIELDS.map(([k, l, t]) => `<div><label>${l}</label><input name="${k}" type="${t}" value="${esc(s[k] || "")}"></div>`).join("")}
+      <div style="height:16px"></div><button class="btn">সেভ করো</button>
+    </form></div>`;
+}
+async function saveSettings(form){
+  const f = Object.fromEntries(new FormData(form));
+  const rows = SETTING_FIELDS.map(([k]) => ({ key: k, value: (f[k] || "").trim(), updated_at: new Date().toISOString() }));
+  const { error } = await sb.from("shop_settings").upsert(rows, { onConflict: "key" });
+  if (error) return toast(error.message, "bad");
+  toast("সেটিংস সেভ হয়েছে");
+}
+
+/* ---------- chat (owner & seller) ---------- */
+async function vChat(v){
+  if (SS.thread){ return openThread(SS.thread, v); }
+  const { data: threads } = await sb.from("chat_threads").select("id,customer_id,last_message_at").order("last_message_at", { ascending: false });
+  const ids = (threads || []).map(t => t.customer_id);
+  const { data: profs } = ids.length ? await sb.from("profiles").select("id,full_name").in("id", ids) : { data: [] };
+  SS.threadCust = Object.fromEntries((profs || []).map(p => [p.id, p.full_name]));
+  v.innerHTML = threads?.length ? `<div class="card flat" style="padding:0">${threads.map(t => `
+      <div class="thread" data-thread="${t.id}" data-cust="${t.customer_id}">
+        <div><b>${esc(SS.threadCust[t.customer_id] || "গ্রাহক")}</b><div class="muted" style="font-size:12.5px">${fmtTime(t.last_message_at)}</div></div>
+        <span class="badge gold">খুলো</span>
+      </div>`).join("")}</div>`
+    : `<div class="empty">এখনো কোনো গ্রাহক চ্যাট করেনি।</div>`;
+}
+async function openThread(t, v){
+  const { data: msgs } = await sb.from("chat_messages").select("*").eq("thread_id", t.id).order("created_at");
+  SS.msgs = msgs || [];
+  v.innerHTML = `<div class="section-title"><button class="btn ghost sm" data-act="backchat">← সব চ্যাট</button>
+      <h3 style="margin:0">${esc(SS.threadCust[t.customer_id] || "গ্রাহক")}</h3></div>
+    <div class="card">
+      <div class="chatbox" id="chatbox"></div>
+      <form id="staffchatform" class="chatform">
+        <textarea name="body" rows="1" placeholder="উত্তর লেখো…" maxlength="2000" required></textarea>
+        <button class="btn">পাঠাও</button>
+      </form>
+    </div>`;
+  paintStaffChat();
+  if (SS.chatTimer) clearInterval(SS.chatTimer);
+  SS.chatTimer = setInterval(async () => {
+    if (SS.view !== "chat" || !SS.thread) return;
+    const { data } = await sb.from("chat_messages").select("*").eq("thread_id", SS.thread.id).order("created_at");
+    SS.msgs = data || []; paintStaffChat();
+  }, 6000);
+}
+function paintStaffChat(){
+  const box = $("#chatbox");
+  if (!box) return;
+  box.innerHTML = SS.msgs.length ? SS.msgs.map(m => `<div class="bubble ${m.sender_role === "staff" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>তুমি</small>` : `<small>গ্রাহক</small>`}${esc(m.body)}</div>`).join("")
+    : `<p class="muted">এখনো কোনো বার্তা নেই।</p>`;
+  box.scrollTop = box.scrollHeight;
+}
+async function sendStaffChat(form){
+  const body = new FormData(form).get("body").trim();
+  if (!body) return;
+  form.reset();
+  const { error } = await sb.from("chat_messages").insert({ thread_id: SS.thread.id, sender_id: SS.user.id, sender_role: "staff", body });
+  if (error) return toast(error.message, "bad");
+  const { data } = await sb.from("chat_messages").select("*").eq("thread_id", SS.thread.id).order("created_at");
+  SS.msgs = data || []; paintStaffChat();
 }
 
 /* ---------- seller: POS ---------- */
@@ -366,7 +448,6 @@ async function checkout(){
   if (!SS.cart.length) return;
   const snap = SS.cart.map(l => { const p = SS.products.find(x => x.id === l.id); return { name: p.name, qty: l.qty, price: p.sell_price }; });
   const cust = $("#cust").value.trim(), pay = $("#pay").value;
-  // ফোনে পপ-আপ ব্লক এড়াতে প্রিন্ট উইন্ডো ক্লিকের সাথেই খুলি
   const w = window.open("", "_blank");
   $("#chk").disabled = true;
   const { error } = await sb.rpc("create_sale", {
@@ -398,7 +479,18 @@ async function vMine(v){
     </table></div>` : `<div class="empty">এই মাসে এখনো কোনো বিক্রি নেই।</div>`}`;
 }
 
-/* ---------- product save / actions ---------- */
+/* ---------- online order confirm / cancel ---------- */
+async function confirmOrder(id){
+  const isOwner = SS.profile.role === "owner";
+  const seller = isOwner ? document.querySelector(`select[data-seller="${id}"]`)?.value : SS.user.id;
+  if (!seller) return toast("আগে সেলার বাছাই করো", "bad");
+  const { error } = await sb.rpc("confirm_online_order", { p_order: id, p_seller: seller });
+  if (error) return toast(error.message, "bad");
+  toast("অর্ডার নিশ্চিত হয়েছে এবং বিক্রি তৈরি হয়েছে");
+  go("online");
+}
+
+/* ---------- product / payment saves ---------- */
 async function saveProduct(form){
   const f = Object.fromEntries(new FormData(form));
   const row = { name: f.name, sku: f.sku || null, category: f.category || null,
@@ -431,6 +523,11 @@ async function savePayment(form){
 
 /* ---------- events ---------- */
 document.body.addEventListener("click", async e => {
+  const thread = e.target.closest("[data-thread]");
+  if (thread && SS.view === "chat"){
+    SS.thread = { id: thread.dataset.thread, customer_id: thread.dataset.cust };
+    return go("chat");
+  }
   const t = e.target.closest("button[data-tab],button[data-act],button[data-mode]");
   if (!t) return;
   const d = t.dataset;
@@ -440,22 +537,13 @@ document.body.addEventListener("click", async e => {
     case "signout": return signOut();
     case "forgot": return forgot();
     case "checkout": return checkout();
-    case "add": return posChange(d.id, 1);
-    case "inc": return posChange(d.id, 1);
+    case "add": case "inc": return posChange(d.id, 1);
     case "dec": return posChange(d.id, -1);
-    case "confirm": {
-      const seller = document.querySelector(`select[data-seller="${d.id}"]`)?.value;
-      if (!seller) return toast("আগে সেলার বাছাই করো", "bad");
-      const { error } = await sb.rpc("confirm_online_order", { p_order: d.id, p_seller: seller });
-      if (error) return toast(error.message, "bad");
-      toast("অর্ডার নিশ্চিত হয়েছে এবং বিক্রি তৈরি হয়েছে");
-      return go("online");
-    }
-    case "cancel": {
+    case "confirm": return confirmOrder(d.id);
+    case "cancel":
       await sb.from("online_orders").update({ status: "cancelled" }).eq("id", d.id);
       toast("অর্ডার বাতিল হয়েছে");
       return go("online");
-    }
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
     case "toggleprod":
@@ -471,6 +559,12 @@ document.body.addEventListener("click", async e => {
     case "approve":
       await sb.from("profiles").update({ active: d.on === "1" }).eq("id", d.id);
       return go("staff");
+    case "remove":
+      if (!confirm(`${d.name} কে সরিয়ে দেবে? তার লগইন বন্ধ হবে।`)) return;
+      await sb.from("profiles").update({ removed: true, active: false }).eq("id", d.id);
+      toast("সেলার সরানো হয়েছে");
+      return go("staff");
+    case "backchat": SS.thread = null; return go("chat");
   }
 });
 document.body.addEventListener("input", e => {
@@ -484,6 +578,11 @@ document.body.addEventListener("change", async e => {
     return go("staff");
   }
 });
+document.body.addEventListener("keydown", e => {
+  if (e.target.closest("#staffchatform") && e.key === "Enter" && !e.shiftKey){
+    e.preventDefault(); sendStaffChat($("#staffchatform"));
+  }
+});
 document.body.addEventListener("submit", e => {
   e.preventDefault();
   const id = e.target.id;
@@ -491,6 +590,8 @@ document.body.addEventListener("submit", e => {
   if (id === "npform") return doNewPass(e.target);
   if (id === "prodform") return saveProduct(e.target);
   if (id === "pmform") return savePayment(e.target);
+  if (id === "setform") return saveSettings(e.target);
+  if (id === "staffchatform") return sendStaffChat(e.target);
 });
 
 boot();

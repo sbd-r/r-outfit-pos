@@ -10,7 +10,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<style>@media(max-width:760px){.desk-tabs{display:none}}</style>
+<style>
+  @media(max-width:760px){.desk-tabs{display:none}}
+  .chatbox{display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow:auto;padding:4px 2px 10px}
+  .bubble{max-width:78%;padding:10px 14px;border-radius:16px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
+  .bubble.me{align-self:flex-end;background:var(--gold-grad);color:#16130a;border-bottom-right-radius:4px}
+  .bubble.them{align-self:flex-start;background:#1c1c22;border:1px solid var(--line-2);border-bottom-left-radius:4px}
+  .bubble.bot{align-self:flex-start;background:rgba(212,175,90,.08);border:1px dashed rgba(212,175,90,.35)}
+  .bubble small{display:block;font-size:11px;opacity:.7;margin-bottom:3px}
+  .chatform{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
+  .chatform textarea{resize:none;min-height:44px;max-height:120px}
+  .contact{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 18px}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 </head>
 <body class="has-bottombar">
@@ -18,7 +29,7 @@
   <a class="brand" href="index.html"><img src="icon.png" alt=""><b><span>R-OUTFIT</span></b></a>
   <div class="who" id="who"></div>
 </header>
-<nav class="tabs desk-tabs" id="desktabs" style="padding:12px 18px 0;margin:0;max-width:1180px;margin-left:auto;margin-right:auto"></nav>
+<nav class="tabs desk-tabs" id="desktabs" style="padding:12px 18px 0;margin:0 auto;max-width:1180px"></nav>
 <main class="main" id="app"><div class="empty">লোড হচ্ছে…</div></main>
 <nav class="bottombar" id="bottombar"></nav>
 
@@ -26,24 +37,23 @@
 <script>
 const S = {
   view: "shop",
-  user: null,      // auth user
-  me: null,        // customer profile (only when role = customer)
-  staffOnly: false,
-  recovery: false,
-  products: [],
-  pay: [],
-  payPick: null,
-  orders: null,
-  cat: "all",
-  q: "",
-  authMode: "login",
-  cart: loadCart(),
+  user: null, me: null, staffOnly: false, recovery: false,
+  products: [], pay: [], payPick: null, orders: null,
+  settings: {}, thread: null, msgs: [], chatTimer: null,
+  cat: "all", q: "", authMode: "login",
+  cart: loadJSON("ro_cart", []),
+  track: loadJSON("ro_track", []),
+  lastOrder: null,
 };
 
-function loadCart(){ try { return JSON.parse(localStorage.getItem("ro_cart") || "[]"); } catch { return []; } }
-function saveCart(){ try { localStorage.setItem("ro_cart", JSON.stringify(S.cart)); } catch {} }
+function loadJSON(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function saveJSON(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 const cartQty = () => S.cart.reduce((s, l) => s + l.qty, 0);
-const niceErr = m => /invalid login/i.test(m) ? "ইমেইল বা পাসওয়ার্ড ভুল" : /already registered|already been registered/i.test(m) ? "এই ইমেইলে আগে অ্যাকাউন্ট খোলা আছে" : /least 8|at least/i.test(m) ? "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে" : m;
+const digits = s => String(s || "").replace(/\D/g, "");
+const niceErr = m => /invalid login/i.test(m) ? "ইমেইল বা পাসওয়ার্ড ভুল"
+  : /already registered|already been registered/i.test(m) ? "এই ইমেইলে আগে অ্যাকাউন্ট খোলা আছে"
+  : /at least 8|least 8/i.test(m) ? "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে" : m;
+const orderNo = n => `R-${n}`;
 
 /* ---------- data ---------- */
 async function refreshMe(){
@@ -58,10 +68,14 @@ async function refreshMe(){
 }
 async function loadShop(){
   const { data, error } = await sb.from("shop_products").select("*").order("name");
-  if (error) { toast("প্রোডাক্ট আনা যায়নি: " + error.message, "bad"); return; }
+  if (error) return toast("প্রোডাক্ট আনা যায়নি: " + error.message, "bad");
   S.products = data || [];
   S.cart = S.cart.filter(l => S.products.some(p => p.id === l.id));
-  saveCart();
+  saveJSON("ro_cart", S.cart);
+}
+async function loadSettings(){
+  const { data } = await sb.from("shop_settings").select("key,value");
+  S.settings = Object.fromEntries((data || []).map(r => [r.key, r.value]));
 }
 async function loadPay(){
   const { data } = await sb.from("payment_methods").select("id,kind,number,account_name").eq("active", true).order("created_at");
@@ -72,10 +86,24 @@ async function loadOrders(){
   const { data } = await sb.from("online_orders").select("*").order("created_at", { ascending: false });
   S.orders = data || [];
 }
+async function loadThread(){
+  let { data: t } = await sb.from("chat_threads").select("id").eq("customer_id", S.user.id).maybeSingle();
+  if (!t){
+    const r = await sb.from("chat_threads").insert({ customer_id: S.user.id }).select("id").single();
+    t = r.data;
+  }
+  S.thread = t;
+  await loadMsgs();
+}
+async function loadMsgs(){
+  if (!S.thread) return;
+  const { data } = await sb.from("chat_messages").select("*").eq("thread_id", S.thread.id).order("created_at");
+  S.msgs = data || [];
+}
 
 /* ---------- chrome ---------- */
 function renderChrome(){
-  const tabs = [["shop","কালেকশন"],["cart","কার্ট"],["orders","অর্ডার"],["account", S.me ? "আমার" : "লগইন"]];
+  const tabs = [["shop","কালেকশন"],["cart","কার্ট"],["orders","অর্ডার"],["chat","চ্যাট"],["account", S.me ? "আমার" : "লগইন"]];
   const label = (k, l) => `${l}${k === "cart" && cartQty() ? ` (${cartQty()})` : ""}`;
   $("#desktabs").innerHTML = tabs.map(([k, l]) => `<button class="tab ${S.view === k ? "on" : ""}" data-v="${k}">${label(k, l)}</button>`).join("");
   $("#bottombar").innerHTML = tabs.map(([k, l]) => `<button data-v="${k}" class="${S.view === k ? "on" : ""}">${l}${k === "cart" && cartQty() ? `<span class="dot">${cartQty()}</span>` : ""}</button>`).join("");
@@ -85,9 +113,15 @@ function renderChrome(){
 
 async function go(v){
   S.view = v;
-  if (v === "orders" && S.me) await loadOrders();
+  if (S.chatTimer && v !== "chat"){ clearInterval(S.chatTimer); S.chatTimer = null; }
+  if (v === "orders") await loadOrders().catch(() => {});
   if (v === "cart") await loadPay();
+  if (v === "chat" && S.me){
+    await loadThread();
+    if (!S.chatTimer) S.chatTimer = setInterval(async () => { if (S.view === "chat"){ await loadMsgs(); paintChat(); } }, 6000);
+  }
   render();
+  if (v === "orders" && !S.me) paintTracked();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -97,8 +131,10 @@ function render(){
   if (S.view === "shop") app.innerHTML = viewShop();
   else if (S.view === "cart") app.innerHTML = viewCart();
   else if (S.view === "orders") app.innerHTML = viewOrders();
+  else if (S.view === "chat") app.innerHTML = viewChat();
   else app.innerHTML = viewAccount();
   if (S.view === "shop") paintGrid();
+  if (S.view === "chat") paintChat();
 }
 
 /* ---------- shop ---------- */
@@ -106,6 +142,14 @@ function filtered(){
   return S.products.filter(p =>
     (S.cat === "all" || p.category === S.cat) &&
     (!S.q || (p.name + " " + (p.sku || "")).toLowerCase().includes(S.q)));
+}
+function contactRow(){
+  const phone = digits(S.settings.shop_phone), wa = digits(S.settings.whatsapp || S.settings.shop_phone);
+  return `<div class="contact">
+    ${phone ? `<a class="btn ghost sm" href="tel:+${phone}">ফোনে কল করো</a>` : ""}
+    ${wa ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${wa}">WhatsApp</a>` : ""}
+    <button class="btn ghost sm" data-v="chat">আমাদের সাথে চ্যাট</button>
+  </div>`;
 }
 function productCard(p){
   const inCart = S.cart.find(l => l.id === p.id)?.qty || 0;
@@ -129,6 +173,7 @@ function viewShop(){
   const cats = [...new Set(S.products.map(p => p.category).filter(Boolean))];
   return `
   <div class="hero"><img src="logo.png" alt="R-OUTFIT" style="width:min(240px,60vw)"></div>
+  ${contactRow()}
   <div class="section-title"><h2>আমাদের কালেকশন</h2><span class="muted" style="font-size:13px">${S.products.length} টি প্রোডাক্ট</span></div>
   <div class="toolbar"><input class="search" id="sq" placeholder="প্রোডাক্ট খোঁজো…" value="${esc(S.q)}"></div>
   <div class="row" style="margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto">
@@ -136,7 +181,6 @@ function viewShop(){
   </div>
   <div class="pgrid" id="grid"></div>`;
 }
-
 function addToCart(id){
   const p = S.products.find(x => x.id === id);
   if (!p) return;
@@ -144,7 +188,7 @@ function addToCart(id){
   const next = (l ? l.qty : 0) + 1;
   if (next > p.stock) return toast("এর বেশি স্টক নেই", "bad");
   if (l) l.qty = next; else S.cart.push({ id, qty: 1 });
-  saveCart();
+  saveJSON("ro_cart", S.cart);
   toast(`${p.name} কার্টে যোগ হয়েছে`);
   render();
 }
@@ -156,16 +200,15 @@ function changeQty(id, d){
   if (q <= 0) S.cart = S.cart.filter(x => x.id !== id);
   else if (q > p.stock) return toast("এর বেশি স্টক নেই", "bad");
   else l.qty = q;
-  saveCart();
+  saveJSON("ro_cart", S.cart);
   render();
 }
 
-/* ---------- cart & checkout ---------- */
-function cartLines(){
-  return S.cart.map(l => ({ ...l, p: S.products.find(x => x.id === l.id) })).filter(l => l.p);
-}
+/* ---------- cart & checkout (login optional) ---------- */
+function cartLines(){ return S.cart.map(l => ({ ...l, p: S.products.find(x => x.id === l.id) })).filter(l => l.p); }
 function viewCart(){
   const lines = cartLines();
+  if (S.lastOrder) return orderDone();
   if (!lines.length) return `<div class="empty"><h3>কার্ট খালি</h3><p>কালেকশন থেকে প্রোডাক্ট যোগ করো।</p>
     <button class="btn" style="margin-top:10px" data-v="shop">কালেকশনে যাও</button></div>`;
   const total = lines.reduce((s, l) => s + l.p.sell_price * l.qty, 0);
@@ -177,12 +220,8 @@ function viewCart(){
       <b style="min-width:80px;text-align:right">${money(l.p.sell_price * l.qty)}</b></div></div>`).join("")}
     <div class="totalline"><span class="muted">মোট</span><span class="big">${money(total)}</span></div>
   </div>`;
-  if (!S.me) return `<div class="pos"><div>${items}</div><div class="card stack">
-    <h3>অর্ডার করতে লগইন করো</h3>
-    <p class="muted">অর্ডার ট্র্যাক করতে এবং পেমেন্ট নিশ্চিত করতে গ্রাহক অ্যাকাউন্ট লাগবে।</p>
-    <button class="btn block" data-act="account">লগইন / অ্যাকাউন্ট খোলো</button>
-  </div></div>`;
-
+  const remembered = loadJSON("ro_form", {});
+  const name = S.me?.full_name || remembered.name || "";
   const pay = S.pay.length ? S.pay.map(m => `
     <label class="pay-opt ${S.payPick === m.id ? "active" : ""}">
       <input type="radio" name="pm" value="${m.id}" ${S.payPick === m.id ? "checked" : ""}>
@@ -192,20 +231,29 @@ function viewCart(){
         <button type="button" class="link copy" data-copy="${esc(m.number)}">নম্বর কপি করো</button>
       </div>
     </label>`).join("") : `<div class="notice">এখন অনলাইন পেমেন্ট নম্বর নেই। একটু পরে আবার চেষ্টা করো।</div>`;
-
   const checkout = `<div class="card stack">
     <h3>অর্ডার নিশ্চিত করো</h3>
-    <div><label>নাম</label><input id="ck_name" value="${esc(S.me.full_name)}"></div>
-    <div class="field-2"><div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX"></div></div>
-    <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2"></textarea></div>
+    <div><label>নাম</label><input id="ck_name" value="${esc(name)}"></div>
+    <div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(remembered.phone || "")}"></div>
+    <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2">${esc(remembered.addr || "")}</textarea></div>
     <div><label>পেমেন্ট মাধ্যম</label>${pay}</div>
     <p class="muted" style="font-size:14px">উপরের নম্বরে <b class="gold">${money(total)}</b> পাঠাও, তারপর পাঠানোর ট্রানজেকশন আইডি নিচে লেখো।</p>
     <div><label>ট্রানজেকশন আইডি</label><input id="ck_txn" placeholder="যেমন 8K3D92LMQ"></div>
     <button class="btn block" data-act="place" ${S.pay.length ? "" : "disabled"}>অর্ডার পাঠাও · ${money(total)}</button>
+    ${S.me ? "" : `<p class="muted" style="font-size:12.5px;margin:0">লগইন না করেও অর্ডার দেওয়া যাবে। অর্ডার নাম্বার আর মোবাইল দিয়ে পরে স্ট্যাটাস দেখতে পারবে।</p>`}
   </div>`;
   return `<div class="pos"><div>${items}</div><div>${checkout}</div></div>`;
 }
-
+function orderDone(){
+  const o = S.lastOrder;
+  return `<div class="auth" style="max-width:520px"><div class="card stack" style="text-align:center">
+    <div class="badge ok" style="margin:0 auto">অর্ডার পাঠানো হয়েছে</div>
+    <h2 style="margin:10px 0 0;color:var(--gold-2)">${orderNo(o.no)}</h2>
+    <p class="muted" style="margin:0">এই অর্ডার নাম্বারটি রাখো। আমরা পেমেন্ট যাচাই করে যোগাযোগ করব।</p>
+    <button class="btn block" data-v="orders">অর্ডার স্ট্যাটাস দেখো</button>
+    <button class="btn ghost block" data-act="newshop">আরও কেনাকাটা করো</button>
+  </div></div>`;
+}
 async function placeOrder(){
   const name = $("#ck_name").value.trim();
   const phone = $("#ck_phone").value.trim();
@@ -217,40 +265,120 @@ async function placeOrder(){
   if (!txn) return toast("ট্রানজেকশন আইডি লেখো", "bad");
   const btn = document.querySelector('[data-act="place"]');
   btn.disabled = true;
-  const { error } = await sb.rpc("place_online_order", {
+  const { data, error } = await sb.rpc("place_online_order_v2", {
     p_name: name, p_phone: phone, p_address: addr,
     p_items: S.cart.map(l => ({ product_id: l.id, qty: l.qty })),
     p_pay_kind: picked.kind, p_txn: txn
   });
   btn.disabled = false;
   if (error) return toast(error.message, "bad");
-  S.cart = []; saveCart();
+  saveJSON("ro_form", { name, phone, addr });
+  S.track = [{ no: data, phone }, ...S.track.filter(t => t.no !== data)].slice(0, 15);
+  saveJSON("ro_track", S.track);
+  S.cart = []; saveJSON("ro_cart", S.cart);
+  S.lastOrder = { no: data };
   await loadShop();
-  toast("অর্ডার পাঠানো হয়েছে। আমরা যাচাই করে জানাব।");
-  S.orders = null;
-  go("orders");
+  render();
+  toast("অর্ডার পাঠানো হয়েছে");
 }
 
-/* ---------- orders ---------- */
+/* ---------- orders (member list, or track by number + phone) ---------- */
+async function trackOne(no, phone){
+  const { data, error } = await sb.rpc("track_order", { p_no: Number(no), p_phone: phone });
+  if (error) return { error: error.message };
+  return { order: data?.[0] || null };
+}
+function orderCard(o){
+  const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
+  return `<div class="card order">
+    <div class="row between"><b>${orderNo(o.order_no)}</b>${statusBadge(o.status)}</div>
+    <div class="muted" style="font-size:13px;margin-top:2px">${fmtTime(o.created_at)}</div>
+    <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
+    <div class="foot"><span class="muted" style="font-size:13px">${esc(PAY_LABEL[o.payment_method] || "")}${o.txn_id ? ` · TXN ${esc(o.txn_id)}` : ""}</span><b class="gold">${money(total)}</b></div>
+  </div>`;
+}
 function viewOrders(){
-  if (!S.me) return `<div class="empty"><h3>অর্ডার দেখতে লগইন করো</h3>
-    <button class="btn" style="margin-top:10px" data-act="account">লগইন করো</button></div>`;
-  if (!S.orders) return `<div class="empty">লোড হচ্ছে…</div>`;
-  if (!S.orders.length) return `<div class="empty"><h3>এখনো কোনো অর্ডার নেই</h3>
-    <button class="btn" style="margin-top:10px" data-v="shop">কেনাকাটা শুরু করো</button></div>`;
-  return `<div class="section-title"><h2>আমার অর্ডার</h2></div>
-  <div class="stack">${S.orders.map(o => {
-    const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
-    return `<div class="card order">
-      <div class="row between"><b>#${o.id.slice(0, 6).toUpperCase()}</b>${statusBadge(o.status)}</div>
-      <div class="muted" style="font-size:13px;margin-top:2px">${fmtTime(o.created_at)}</div>
-      <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
-      <div class="foot"><span class="muted" style="font-size:13px">${esc(PAY_LABEL[o.payment_method] || "")}${o.txn_id ? ` · TXN ${esc(o.txn_id)}` : ""}</span><b class="gold">${money(total)}</b></div>
-    </div>`;
-  }).join("")}</div>`;
+  if (S.me){
+    if (!S.orders) return `<div class="empty">লোড হচ্ছে…</div>`;
+    return `<div class="section-title"><h2>আমার অর্ডার</h2></div>
+      ${S.orders.length ? `<div class="stack">${S.orders.map(orderCard).join("")}</div>`
+        : `<div class="empty"><h3>এখনো কোনো অর্ডার নেই</h3><button class="btn" style="margin-top:10px" data-v="shop">কেনাকাটা শুরু করো</button></div>`}`;
+  }
+  return `<div class="section-title"><h2>অর্ডার স্ট্যাটাস</h2></div>
+    <div class="card stack" style="margin-bottom:16px">
+      <p class="muted" style="margin:0;font-size:14px">অর্ডার নাম্বার (যেমন R-800541) আর অর্ডারের সময় দেওয়া মোবাইল নম্বর দাও।</p>
+      <form id="trackform" class="field-2" style="gap:0 12px">
+        <div><label>অর্ডার নাম্বার</label><input name="no" inputmode="numeric" placeholder="800541" required></div>
+        <div><label>মোবাইল নম্বর</label><input name="phone" inputmode="tel" required></div>
+        <div style="align-self:end;padding-bottom:4px"><button class="btn">দেখো</button></div>
+      </form>
+      <div id="trackres"></div>
+    </div>
+    ${S.track.length ? `<h3>এই ডিভাইসে আগের অর্ডার</h3><div class="stack" id="trackedlist">
+      ${S.track.map(t => `<div class="card flat" style="padding:14px" data-tracked="${t.no}"><div class="row between"><b>${orderNo(t.no)}</b><span class="muted" style="font-size:13px">লোড হচ্ছে…</span></div></div>`).join("")}
+    </div>` : ""}
+    <div style="margin-top:18px;text-align:center"><button class="link" data-v="account">আমার অ্যাকাউন্টে লগইন করো (ঐচ্ছিক)</button></div>`;
+}
+async function paintTracked(){
+  const box = $("#trackedlist");
+  if (!box) return;
+  for (const t of S.track){
+    const card = box.querySelector(`[data-tracked="${t.no}"]`);
+    const r = await trackOne(t.no, t.phone);
+    if (!card) continue;
+    if (r.order) card.outerHTML = orderCard(r.order);
+    else card.innerHTML = `<div class="row between"><b>${orderNo(t.no)}</b><span class="muted" style="font-size:13px">পাওয়া যায়নি</span></div>`;
+  }
 }
 
-/* ---------- account ---------- */
+/* ---------- chat (customer ↔ shop, optional login) ---------- */
+function botReply(text){
+  const t = text.toLowerCase();
+  const s = S.settings;
+  if (/সময়|খোলা|কখন|hour|open/.test(t)) return s.shop_hours ? `আমাদের খোলার সময়: ${s.shop_hours}` : "খোলার সময় এখনো যোগ করা হয়নি। স্টাফ উত্তর দেবে।";
+  if (/ডেলিভারি|delivery|পৌঁছ|কত দিন/.test(t)) return "ডেলিভারির সময় ও চার্জ নিয়ে স্টাফ আপনাকে জানাবে। এখানে লিখে রাখো, অথবা ফোনে কল করো।";
+  if (/পেমেন্ট|bkash|বিকাশ|নগদ|nagad|payment|টাকা/i.test(t)) return "অর্ডার করার সময় পেমেন্ট নম্বর দেখানো হবে। টাকা পাঠিয়ে ট্রানজেকশন আইডি লিখবে।";
+  if (/অর্ডার|order|স্ট্যাটাস|status/.test(t)) return "অর্ডার স্ট্যাটাস দেখতে 'অর্ডার' ট্যাবে যাও, অর্ডার নাম্বার আর মোবাইল দিয়ে খোঁজো।";
+  if (/স্টক|stock|আছে কি|available/.test(t)) return "স্টকে কী আছে তা কালেকশন পেজে দেখা যাবে। স্টক কম হলে লাল লেখায় দেখানো হয়।";
+  return "ধন্যবাদ। আমাদের স্টাফ শীঘ্রই উত্তর দেবে। জরুরি হলে WhatsApp বা ফোনে যোগাযোগ করো।";
+}
+function viewChat(){
+  if (!S.me) return `<div class="auth"><div class="card stack">
+    <h3>চ্যাট করতে লগইন করো</h3>
+    <p class="muted" style="margin:0">চ্যাটে আমরা তোমার বার্তার উত্তর একই জায়গায় দিতে পারি। অর্ডার ছাড়াও কেনাকাটা করা যায়। চ্যাট লাগলে শুধু লগইন করো।</p>
+    <button class="btn block" data-v="account">লগইন / অ্যাকাউন্ট খোলো</button>
+    ${contactRow()}
+  </div></div>`;
+  return `<div class="section-title"><h2>আমাদের সাথে চ্যাট</h2></div>
+    <div class="card">
+      <div class="chatbox" id="chatbox"></div>
+      <form id="chatform" class="chatform">
+        <textarea name="body" rows="1" placeholder="বার্তা লেখো…" maxlength="2000" required></textarea>
+        <button class="btn">পাঠাও</button>
+      </form>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">সহায়ক উত্তর তাৎক্ষণিক। স্টাফের উত্তর এই চ্যাটেই আসবে।</p>
+    </div>
+    <div style="margin-top:14px">${contactRow()}</div>`;
+}
+function paintChat(){
+  const box = $("#chatbox");
+  if (!box) return;
+  const items = S.msgs.map(m => `<div class="bubble ${m.sender_role === "customer" ? "me" : "them"}">${m.sender_role === "staff" ? `<small>স্টাফ</small>` : ""}${esc(m.body)}</div>`).join("");
+  box.innerHTML = (S.msgs.length ? items : `<div class="bubble bot"><small>সহায়ক</small>স্বাগতম! তোমার প্রশ্ন লেখো।</div>`) + (S.botLocal || []).map(b => `<div class="bubble bot"><small>সহায়ক</small>${esc(b)}</div>`).join("");
+  box.scrollTop = box.scrollHeight;
+}
+async function sendChat(form){
+  const body = new FormData(form).get("body").trim();
+  if (!body) return;
+  form.reset();
+  const { error } = await sb.from("chat_messages").insert({ thread_id: S.thread.id, sender_id: S.user.id, sender_role: "customer", body });
+  if (error) return toast(error.message, "bad");
+  await loadMsgs();
+  S.botLocal = [botReply(body)];
+  paintChat();
+}
+
+/* ---------- account (optional) ---------- */
 function viewAccount(){
   if (S.recovery && S.user) return `<div class="auth"><div class="card">
     <h3>নতুন পাসওয়ার্ড দাও</h3>
@@ -260,6 +388,7 @@ function viewAccount(){
     <div class="row between"><div><h3 style="margin:0">${esc(S.me.full_name)}</h3><div class="muted" style="font-size:13px">${esc(S.user.email)}</div></div><span class="badge gold">গ্রাহক</span></div>
     <div class="hr" style="margin:6px 0"></div>
     <button class="btn ghost block" data-v="orders">আমার অর্ডার দেখো</button>
+    <button class="btn ghost block" data-v="chat">চ্যাট খোলো</button>
     <button class="btn danger block" data-act="signout">বের হও</button>
   </div></div>`;
   if (S.staffOnly) return `<div class="auth"><div class="card stack">
@@ -269,6 +398,7 @@ function viewAccount(){
   const signup = S.authMode === "signup";
   return `<div class="auth">
     <div class="card">
+      <p class="muted" style="font-size:13.5px;margin:0 0 6px">অ্যাকাউন্ট ঐচ্ছিক। লগইন করলে অর্ডার আর চ্যাট এক জায়গায় থাকে।</p>
       <div class="seg">
         <button data-mode="login" class="${!signup ? "on" : ""}">লগইন</button>
         <button data-mode="signup" class="${signup ? "on" : ""}">নতুন অ্যাকাউন্ট</button>
@@ -285,43 +415,30 @@ function viewAccount(){
     </div>
   </div>`;
 }
-
 async function doAuth(form){
   const f = new FormData(form);
-  const email = f.get("email").trim();
-  const password = f.get("pw");
+  const email = f.get("email").trim(), password = f.get("pw");
   if (S.authMode === "login"){
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return toast(niceErr(error.message), "bad");
     await refreshMe();
     toast(S.me ? "স্বাগতম!" : "লগইন হয়েছে");
-    return render();
-  }
-  const { data, error } = await sb.auth.signUp({
-    email, password,
-    options: { data: { full_name: f.get("name").trim(), kind: "customer" } }
-  });
-  if (error) return toast(niceErr(error.message), "bad");
-  if (data.session){
-    await refreshMe();
-    toast("অ্যাকাউন্ট খোলা হয়েছে");
     return go("shop");
   }
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: f.get("name").trim(), kind: "customer" } } });
+  if (error) return toast(niceErr(error.message), "bad");
+  if (data.session){ await refreshMe(); toast("অ্যাকাউন্ট খোলা হয়েছে"); return go("shop"); }
   toast("অ্যাকাউন্ট তৈরি হয়েছে। ইমেইল কনফার্ম করে লগইন করো");
-  S.authMode = "login";
-  render();
+  S.authMode = "login"; render();
 }
-
 async function forgot(){
   const email = $("#authform [name=email]")?.value.trim();
   if (!email) return toast("আগে ইমেইল লেখো", "bad");
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   toast(error ? error.message : "পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে", error ? "bad" : "ok");
 }
-
 async function doNewPass(form){
-  const pw = new FormData(form).get("pw");
-  const { error } = await sb.auth.updateUser({ password: pw });
+  const { error } = await sb.auth.updateUser({ password: new FormData(form).get("pw") });
   if (error) return toast(error.message, "bad");
   history.replaceState(null, "", location.pathname);
   S.recovery = false;
@@ -329,12 +446,11 @@ async function doNewPass(form){
   toast("নতুন পাসওয়ার্ড সেভ হয়েছে");
   render();
 }
-
 async function signOut(){
   await sb.auth.signOut();
-  S.user = null; S.me = null; S.staffOnly = false; S.orders = null;
+  S.user = null; S.me = null; S.staffOnly = false; S.orders = null; S.thread = null; S.msgs = [];
   toast("বের হয়েছ");
-  go("account");
+  go("shop");
 }
 
 /* ---------- events ---------- */
@@ -351,6 +467,7 @@ $("#app").addEventListener("click", e => {
   if (d.act === "signout") return signOut();
   if (d.act === "forgot") return forgot();
   if (d.act === "place") return placeOrder();
+  if (d.act === "newshop"){ S.lastOrder = null; return go("shop"); }
   if (d.act === "account") return go("account");
   if (d.v) return go(d.v);
 });
@@ -365,15 +482,31 @@ $("#app").addEventListener("change", e => {
 });
 $("#app").addEventListener("submit", e => {
   e.preventDefault();
-  if (e.target.id === "authform") doAuth(e.target);
-  if (e.target.id === "npform") doNewPass(e.target);
+  const id = e.target.id;
+  if (id === "authform") return doAuth(e.target);
+  if (id === "npform") return doNewPass(e.target);
+  if (id === "chatform") return sendChat(e.target);
+  if (id === "trackform") return doTrack(e.target);
 });
+$("#app").addEventListener("keydown", e => {
+  if (e.target.closest("#chatform") && e.key === "Enter" && !e.shiftKey){
+    e.preventDefault(); sendChat($("#chatform"));
+  }
+});
+async function doTrack(form){
+  const f = new FormData(form);
+  const r = await trackOne(f.get("no").replace(/\D/g, ""), f.get("phone"));
+  const box = $("#trackres");
+  if (r.error) return box.innerHTML = `<div class="notice">${esc(r.error)}</div>`;
+  if (!r.order) return box.innerHTML = `<div class="notice">এই নাম্বার ও মোবাইলে কোনো অর্ডার পাওয়া যায়নি।</div>`;
+  box.innerHTML = orderCard(r.order);
+}
 
 /* ---------- start ---------- */
 (async function init(){
   S.recovery = isRecoveryLink();
   await refreshMe();
-  await Promise.all([loadShop(), loadPay()]);
+  await Promise.all([loadShop(), loadPay(), loadSettings()]);
   render();
 })();
 </script>
