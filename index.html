@@ -114,7 +114,13 @@ function showAuth(mode){
       <button type="submit">${mode==='login'?'লগইন':'অ্যাকাউন্ট খুলুন'}</button>
       <span id="err" class="msg" style="display:none"></span>
     </form>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <button id="gbtn" class="ghost" style="width:100%">Google দিয়ে লগইন</button>
   </div>`;
+  $("#gbtn").onclick=async()=>{
+    const r=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href.split("#")[0]}});
+    if(r.error) showErr(r.error.message);
+  };
   $("#tl").onclick=()=>showAuth("login");
   $("#ts").onclick=()=>showAuth("signup");
   $("#af").onsubmit=async e=>{
@@ -167,7 +173,7 @@ async function showStore(){
 }
 
 function drawStoreList(){
-  $("#splist").innerHTML=store.length?store.map(p=>`<button class="prod" data-id="${p.id}">${esc(p.name)}<small>${money(p.sell_price)}</small></button>`).join(""):`<p class="muted">এখন কোনো প্রোডাক্ট নেই</p>`;
+  $("#splist").innerHTML=store.length?store.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)}</small></button>`).join(""):`<p class="muted">এখন কোনো প্রোডাক্ট নেই</p>`;
   $("#splist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>{
     const p=store.find(x=>x.id===b.dataset.id);
     const line=shopCart.find(x=>x.id===p.id);
@@ -270,6 +276,7 @@ async function ownerView(t){
           <div><label>বিক্রি দাম (৳)</label><input name="sell_price" type="number" step="0.01" min="0" required></div>
           <div><label>লাভের কত % সেলার পাবে</label><input name="commission_percent" type="number" step="0.01" min="0" max="100" value="10" required></div>
           <div><label>স্টক</label><input name="stock" type="number" min="0" value="0" required></div>
+          <div><label>ছবি</label><input type="file" name="image" accept="image/*"></div>
           <div style="align-self:end"><button type="submit">সেভ করো</button></div>
         </form>
         <span id="perr" class="msg" style="display:none"></span>
@@ -278,7 +285,7 @@ async function ownerView(t){
       <div class="tbl-wrap"><table>
         <tr><th>নাম</th><th>কেনা</th><th>বিক্রি</th><th>লাভ/পিস</th><th>কমিশন</th><th>স্টক</th><th></th></tr>
         ${(ps||[]).map(p=>`<tr style="${p.active?'':'opacity:.5'}">
-          <td>${esc(p.name)}<br><small class="muted">${esc(p.sku||"")} ${esc(p.category||"")}</small></td>
+          <td><div class="row">${p.image_url?`<img src="${p.image_url}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:""}<div>${esc(p.name)}<br><small class="muted">${esc(p.sku||"")} ${esc(p.category||"")}</small></div></div></td>
           <td>${money(p.buy_price)}</td><td>${money(p.sell_price)}</td>
           <td>${money(p.sell_price-p.buy_price)}</td><td>${p.commission_percent}%</td><td>${p.stock}</td>
           <td><button class="danger" data-id="${p.id}" data-on="${p.active?0:1}">${p.active?'বন্ধ করো':'চালু করো'}</button></td>
@@ -288,6 +295,14 @@ async function ownerView(t){
       e.preventDefault();
       const f=Object.fromEntries(new FormData(e.target));
       const row={name:f.name,sku:f.sku||null,category:f.category||null,buy_price:+f.buy_price,sell_price:+f.sell_price,commission_percent:+f.commission_percent,stock:+f.stock};
+      const file=e.target.image.files[0];
+      if(file){
+        const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
+        const path=`${crypto.randomUUID()}.${ext}`;
+        const up=await sb.storage.from("product-images").upload(path,file,{contentType:file.type});
+        if(up.error){ $("#perr").style.display="block"; $("#perr").textContent=up.error.message; return; }
+        row.image_url=sb.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+      }
       const {error}=await sb.from("products").insert(row);
       if(error){ $("#perr").style.display="block"; $("#perr").textContent=error.message; return; }
       ownerView("prod");
@@ -309,12 +324,13 @@ async function ownerView(t){
     v.innerHTML=`
       <p class="muted">নতুন সেলার নিজে সাইনআপ করবে। এখানে অনুমোদন দাও আর মাসিক বেতন ঠিক করো।</p>
       <div class="tbl-wrap"><table>
-        <tr><th>নাম</th><th>ভূমিকা</th><th>মাসিক বেতন (৳)</th><th>এই মাসের কমিশন</th><th>অবস্থা</th><th></th></tr>
+        <tr><th>নাম</th><th>ভূমিকা</th><th>মাসিক বেতন (৳)</th><th>এই মাসের কমিশন</th><th>মোট প্রদেয় (বেতন + কমিশন)</th><th>অবস্থা</th><th></th></tr>
         ${(ps||[]).map(p=>`<tr>
           <td>${esc(p.full_name)}</td>
           <td>${p.role==='owner'?'মালিক':'সেলার'}</td>
           <td><input type="number" min="0" step="100" value="${p.monthly_salary}" data-sal="${p.id}" style="width:130px"></td>
           <td>${money(comm[p.id]||0)}</td>
+          <td><b>${money(Number(p.monthly_salary)+(comm[p.id]||0))}</b></td>
           <td>${p.active?'<span class="pill ok">সক্রিয়</span>':'<span class="pill warn">অপেক্ষমাণ</span>'}</td>
           <td>${p.id===me.id?'':`<button data-act="${p.id}" data-on="${p.active?0:1}" class="${p.active?'danger':''}">${p.active?'বন্ধ করো':'অনুমোদন'}</button>`}</td>
         </tr>`).join("")}
@@ -441,7 +457,7 @@ async function sellerView(t){
 function drawList(){
   const q=($("#q").value||"").toLowerCase();
   const list=products.filter(p=>p.name.toLowerCase().includes(q)||(p.sku||"").toLowerCase().includes(q));
-  $("#plist").innerHTML=list.length?list.map(p=>`<button class="prod" data-id="${p.id}">${esc(p.name)}<small>${money(p.sell_price)} · স্টক ${p.stock}</small></button>`).join(""):`<p class="muted">কোনো প্রোডাক্ট নেই</p>`;
+  $("#plist").innerHTML=list.length?list.map(p=>`<button class="prod" data-id="${p.id}">${p.image_url?`<img src="${p.image_url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:6px">`:""}${esc(p.name)}<small>${money(p.sell_price)} · স্টক ${p.stock}</small></button>`).join(""):`<p class="muted">কোনো প্রোডাক্ট নেই</p>`;
   $("#plist").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>addToCart(b.dataset.id));
 }
 
@@ -494,8 +510,24 @@ function drawCart(){
   $("#ec").textContent=money(comm);
 }
 
+function printReceipt(items,cust,pay){
+  const total=items.reduce((s,i)=>s+i.price*i.qty,0);
+  const w=window.open("","_blank","width=380,height=640");
+  if(!w) return alert("প্রিন্ট উইন্ডো খুলতে দাও");
+  w.document.write(`<html><head><meta charset="utf-8"><title>রসিদ</title><style>body{font-family:monospace;width:280px;margin:12px auto;font-size:13px}h2{text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000}.r{display:flex;justify-content:space-between;gap:8px}</style></head><body>
+    <h2>R-OUTFIT</h2><p class="c">${new Date().toLocaleString("bn-BD")}</p><hr>
+    ${cust?`<p>গ্রাহক: ${esc(cust)}</p>`:""}
+    ${items.map(i=>`<div class="r"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price*i.qty)}</span></div>`).join("")}
+    <hr><div class="r"><b>মোট</b><b>${money(total)}</b></div><p>পেমেন্ট: ${esc(pay)}</p><hr>
+    <p class="c">ধন্যবাদ, আবার আসবেন</p>
+    <script>window.onload=()=>window.print();<\/script></body></html>`);
+  w.document.close();
+}
+
 async function checkout(){
   if(!cart.length) return;
+  const snap=cart.map(l=>{const p=products.find(x=>x.id===l.id);return {name:p.name,qty:l.qty,price:p.sell_price}});
+  const cust=$("#cust").value, pay=$("#pay").value;
   $("#chk").disabled=true;
   const {error}=await sb.rpc("create_sale",{
     p_customer:$("#cust").value||null,
@@ -504,6 +536,7 @@ async function checkout(){
   });
   $("#chk").disabled=false;
   if(error){ $("#res").innerHTML=`<span class="msg">${esc(error.message)}</span>`; return; }
+  printReceipt(snap,cust,pay);
   cart=[];
   $("#cust").value="";
   $("#res").innerHTML=`<span class="pill ok">বিক্রি সম্পন্ন হয়েছে</span>`;
