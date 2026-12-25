@@ -550,17 +550,21 @@ const RCPT_CSS = `
 .rc-c{text-align:center}.rc-g{color:#f3dc92}.rc-m{color:#9b958a}
 .rc-r{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
 .rc-big{font-size:22px;font-weight:700;color:#f3dc92}
-.rc-rule{height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:12px 0}`;
+.rc-rule{height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:12px 0}
+.rc-thermal{background:#fff !important;border:1px dashed #000 !important;box-shadow:none !important}
+.rc-thermal *{color:#000 !important;border-color:#000 !important;text-shadow:none !important}
+.rc-thermal .rc-rule{background:repeating-linear-gradient(90deg,#000 0 4px,transparent 4px 8px) !important}
+.rc-thermal .rc-big{font-size:20px}`;
 function ensureRcptCSS(){
   if (document.getElementById("rc-css")) return;
   const st = document.createElement("style"); st.id = "rc-css"; st.textContent = RCPT_CSS;
   document.head.appendChild(st);
 }
 function receiptPaper(st){
-  const v = String(st?.receipt_paper || "80mm").trim().toLowerCase();
-  if (v.startsWith("58")) return { size: "58mm auto", width: 210 };
-  if (v.startsWith("a4")) return { size: "A4", width: 300 };
-  return { size: "80mm auto", width: 302 };
+  const v = String(st?.receipt_paper || "58mm").trim().toLowerCase();
+  if (v.startsWith("a4")) return { size: "A4", width: 300, thermal: false };
+  if (v.startsWith("80")) return { size: "80mm auto", width: 302, thermal: true };
+  return { size: "58mm auto", width: 210, thermal: true };
 }
 function receiptCard(items, cust, pay, meta = {}){
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
@@ -571,7 +575,7 @@ function receiptCard(items, cust, pay, meta = {}){
   const motto = mottoLines[seed % mottoLines.length] || "";
   const contact = [st.shop_phone, st.whatsapp].filter(Boolean)[0] || "";
   const rule = `<div class="rc-rule"></div>`;
-  return `<div class="rc-card" style="width:${paper.width}px;box-sizing:border-box">
+  return `<div class="rc-card${paper.thermal ? " rc-thermal" : ""}" style="width:${paper.width}px;box-sizing:border-box">
     <div class="rc-c">
       <div style="width:96px;height:96px;margin:0 auto;border-radius:50%;padding:3px;background:linear-gradient(135deg,#f5dd95,#d4af5a 50%,#9a7422)">
         <img src="../icon.png" alt="" style="width:100%;height:100%;border-radius:50%;display:block">
@@ -600,18 +604,20 @@ function receiptCard(items, cust, pay, meta = {}){
 async function paintRcptQR(root){
   const c = root.querySelector(".rc-qr");
   if (!c || !window.QRCode) return;
-  try { await QRCode.toCanvas(c, RCPT_SHOP_URL, { width: 96, margin: 0, color: { dark: "#0a0a0c", light: "#f4efe4" } }); } catch (e) {}
+  const th = !!root.querySelector(".rc-thermal");
+  try { await QRCode.toCanvas(c, RCPT_SHOP_URL, { width: th ? 84 : 96, margin: 0, color: th ? { dark: "#000000", light: "#ffffff" } : { dark: "#0a0a0c", light: "#f4efe4" } }); } catch (e) {}
 }
 // রসিদ উইন্ডো (প্রিন্ট)
 function receiptHTML(items, cust, pay, meta = {}){
   return `<html><head><meta charset="utf-8"><title>রিসিট</title>
-  <style>@page{size:${receiptPaper(meta.settings).size};margin:4mm}body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
+  <style>@page{size:${receiptPaper(meta.settings).size};margin:4mm}body{margin:0;background:${receiptPaper(meta.settings).thermal ? "#fff" : "#0a0a0c"};-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
   ${receiptCard(items, cust, pay, meta)}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
   <script>
     function go(){ setTimeout(()=>window.print(), 200); }
     var c = document.querySelector(".rc-qr");
-    if (window.QRCode && c) QRCode.toCanvas(c, "https://sbd-r.github.io/r-outfit-pos/shop/", {width:96, margin:0, color:{dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
+    var th = !!document.querySelector(".rc-thermal");
+    if (window.QRCode && c) QRCode.toCanvas(c, "https://sbd-r.github.io/r-outfit-pos/shop/", {width: th ? 84 : 96, margin:0, color: th ? {dark:"#000000", light:"#ffffff"} : {dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
   <\/script></body></html>`;
 }
 // রিসিটের ছবি বানিয়ে ডাউনলোড করে
