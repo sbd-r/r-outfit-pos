@@ -189,7 +189,7 @@ async function vOnline(v){
       <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
       <div class="kv"><span>পেমেন্ট</span><span>${esc(PAY_LABEL[o.payment_method] || "-")} · TXN <b class="gold">${esc(o.txn_id || "-")}</b></span></div>
       <div class="kv"><span>মোট</span><b class="gold">${money(total)}</b></div>
-      <div class="row" style="margin-top:10px"><input data-wa-input="${o.id}" value="${esc(o.wa_phone || o.phone || "")}" placeholder="হোয়াটসঅ্যাপ নম্বর" style="max-width:220px">
+      <div class="row" style="margin-top:10px"><input data-wa-input="${o.id}" value="${esc(o.wa_phone || o.phone || CC_PREFIX)}" placeholder="+880 1XXXXXXXXX" style="max-width:220px">
         <button class="btn ghost sm" data-act="savewa" data-id="${o.id}">নম্বর সেভ</button>
         <button class="btn sm" data-act="sendreceipt" data-id="${o.id}">রিসিট পাঠাও</button></div>
       ${o.status === "new" ? `<div class="row" style="margin-top:12px">${picker}
@@ -385,7 +385,7 @@ async function vSales(v){
 /* ---------- owner: settings (phone, WhatsApp, address, hours) ---------- */
 const SETTING_FIELDS = [
   ["shop_phone","দোকানের ফোন নম্বর","tel"],
-  ["whatsapp","WhatsApp নম্বর (দেশের কোড সহ, যেমন 8801XXXXXXXXX)","tel"],
+  ["whatsapp","WhatsApp নম্বর","tel"],
   ["shop_address","দোকানের ঠিকানা","text"],
   ["brand_motto","ব্র্যান্ডের মূল মন্ত্র (রিসিটে দেখাবে)","text"],
   ["receipt_paper","প্রিন্টারের কাগজ: 58mm, 80mm বা A4","text"],
@@ -398,14 +398,14 @@ async function vSettings(v){
     <h3>দোকানের তথ্য</h3>
     <p class="muted" style="font-size:14px">এই তথ্য গ্রাহকদের পেজে ফোন, WhatsApp ও চ্যাটে দেখাবে।</p>
     <form id="setform">
-      ${SETTING_FIELDS.map(([k, l, t]) => `<div><label>${l}</label><input name="${k}" type="${t}" value="${esc(s[k] || "")}"></div>`).join("")}
+      ${SETTING_FIELDS.map(([k, l, t]) => `<div><label>${l}</label><input name="${k}" type="${t}" ${t === "tel" ? `placeholder="+880 1XXXXXXXXX"` : ""} value="${esc(s[k] || (t === "tel" ? CC_PREFIX : ""))}"></div>`).join("")}
       <label class="check-row" style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" name="cod_enabled" value="true" ${s.cod_enabled === "true" ? "checked" : ""} style="width:auto"> ক্যাশ অন ডেলিভারি চালু থাকবে (গ্রাহক অনলাইনে অর্ডারে নগদে দিতে পারবে)</label>
       <div style="height:16px"></div><button class="btn">সেভ করো</button>
     </form></div>`;
 }
 async function saveSettings(form){
   const f = Object.fromEntries(new FormData(form));
-  const rows = SETTING_FIELDS.map(([k]) => ({ key: k, value: (f[k] || "").trim(), updated_at: new Date().toISOString() }));
+  const rows = SETTING_FIELDS.map(([k, , t]) => ({ key: k, value: t === "tel" ? normPhone(f[k]) : (f[k] || "").trim(), updated_at: new Date().toISOString() }));
   rows.push({ key: "cod_enabled", value: f.cod_enabled === "true" ? "true" : "false", updated_at: new Date().toISOString() });
   const { error } = await sb.from("shop_settings").upsert(rows, { onConflict: "key" });
   if (error) return toast(error.message, "bad");
@@ -496,7 +496,7 @@ async function vPos(v){
       <h3 style="margin:0">বিল</h3>
       <div id="bill"></div>
       <div><label>গ্রাহকের নাম (ঐচ্ছিক)</label><input id="cust" value="${esc(SS.cust)}"></div>
-      <div><label>গ্রাহকের হোয়াটসঅ্যাপ নম্বর (ঐচ্ছিক)</label><input id="cwa" inputmode="tel" placeholder="01XXXXXXXXX"></div>
+      <div><label>গ্রাহকের হোয়াটসঅ্যাপ নম্বর (ঐচ্ছিক)</label><input id="cwa" inputmode="tel" placeholder="+880 1XXXXXXXXX" value="${CC_PREFIX}"></div>
       <div><label>পেমেন্ট</label>
         <select id="pay">${Object.entries({cash:"ক্যাশ",bkash:"bKash",nagad:"Nagad",card:"কার্ড"}).map(([k,l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
       <div class="totalline" style="margin-top:4px"><span class="muted">মোট</span><span class="big" id="tot">৳0</span></div>
@@ -648,7 +648,7 @@ const digits = s => String(s || "").replace(/\D/g, "");
 async function checkout(){
   if (!SS.cart.length) return;
   const snap = SS.cart.map(l => { const p = SS.products.find(x => x.id === l.id); return { name: p.name, qty: l.qty, price: p.sell_price }; });
-  const cust = $("#cust").value.trim(), pay = $("#pay").value, cwa = digits($("#cwa")?.value);
+  const cust = $("#cust").value.trim(), pay = $("#pay").value, cwa = normPhone($("#cwa")?.value);
   const w = window.open("", "_blank");
   $("#chk").disabled = true;
   const { data: saleId, error } = await sb.rpc("create_sale", {
@@ -755,7 +755,8 @@ document.body.addEventListener("click", async e => {
         toast("রিভিউ মুছে গেছে");
         return go("reviews"); }
     case "savewa": {
-      const val = document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "";
+      const val = normPhone(document.querySelector(`[data-wa-input="${d.id}"]`)?.value);
+      if (!val) return toast("সঠিক হোয়াটসঅ্যাপ নম্বর দাও", "bad");
       const { error } = await sb.rpc("set_order_wa", { p_order: d.id, p_wa: val });
       if (error) return toast(error.message, "bad");
       toast("হোয়াটসঅ্যাপ নম্বর সেভ হয়েছে");
@@ -763,7 +764,7 @@ document.body.addEventListener("click", async e => {
     }
     case "sendreceipt": {
       const o = (SS.onlineOrders || []).find(x => x.id === d.id);
-      const num = String(document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "").replace(/\D/g, "");
+      const num = normPhone(document.querySelector(`[data-wa-input="${d.id}"]`)?.value);
       if (!o) return toast("অর্ডার পাওয়া যায়নি", "bad");
       if (!num) return toast("আগে হোয়াটসঅ্যাপ নম্বর দাও", "bad");
       const items = (o.items || []).map(i => ({ name: i.name || "প্রোডাক্ট", qty: i.qty, price: Number(i.price || 0) }));

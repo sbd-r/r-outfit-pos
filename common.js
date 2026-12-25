@@ -55,3 +55,12 @@ function statusBadge(s) {
 
 /* Supabase may hand the recovery token back in the URL; the page handles it. */
 function isRecoveryLink() { return location.hash.includes("type=recovery"); }
+
+/* Bangladesh country code: any number is stored as 880XXXXXXXXXX */
+const CC_PREFIX = "+880 ";
+function normPhone(v){
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (!d.startsWith("880")) d = "880" + d.replace(/^0/, "");
+  return d.length >= 13 ? d : "";
+}

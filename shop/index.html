@@ -468,7 +468,7 @@ function viewCart(){
   const checkout = `<div class="card stack">
     <h3>অর্ডার নিশ্চিত করো</h3>
     <div><label>নাম</label><input id="ck_name" value="${esc(name)}"></div>
-    <div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(phone)}"></div>
+    <div><label>মোবাইল নম্বর</label><input id="ck_phone" inputmode="tel" placeholder="+880 1XXXXXXXXX" value="${esc(phone || CC_PREFIX)}"></div>
     <div><label>ঠিকানা</label><textarea id="ck_addr" rows="2">${esc(addr)}</textarea></div>
     <div><label>পেমেন্ট মাধ্যম</label>${pay}</div>
     ${hint}
@@ -560,7 +560,7 @@ async function saveReceipt(){
 }
 async function placeOrder(){
   const name = $("#ck_name").value.trim();
-  const phone = $("#ck_phone").value.trim();
+  const phone = normPhone($("#ck_phone").value);
   const addr = $("#ck_addr").value.trim();
   const txn = ($("#ck_txn")?.value || "").trim();
   const picked = payOptions().find(o => o.id === S.payPick);
@@ -598,9 +598,14 @@ async function placeOrder(){
 
 /* ---------- orders (member list, or track by number + phone) ---------- */
 async function trackOne(no, phone){
-  const { data, error } = await sb.rpc("track_order", { p_no: Number(no), p_phone: phone });
-  if (error) return { error: error.message };
-  return { order: data?.[0] || null };
+  // try the +880 form first; fall back to what was typed for orders saved before this change
+  const tries = [...new Set([normPhone(phone), String(phone || "").trim()].filter(Boolean))];
+  for (const p of tries){
+    const { data, error } = await sb.rpc("track_order", { p_no: Number(no), p_phone: p });
+    if (error) return { error: error.message };
+    if (data?.[0]) return { order: data[0] };
+  }
+  return { order: null };
 }
 function orderCard(o){
   const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
