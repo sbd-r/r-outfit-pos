@@ -502,9 +502,9 @@ function receiptHTML(o){
     ${rule}
     <div style="text-align:center;font-size:13px;color:#d6d0c4">${shopLine}</div>
     ${S.settings.shop_address ? `<div style="text-align:center;font-size:13px;color:#d6d0c4;margin-top:4px">ঠিকানা: ${esc(S.settings.shop_address)}</div>` : ""}
-    <div style="display:flex;gap:14px;align-items:center;justify-content:center;margin-top:12px">
-      <div style="background:#f4efe4;padding:6px;border-radius:12px"><canvas id="receiptqr" width="110" height="110" style="display:block;width:110px;height:110px"></canvas></div>
-      <div style="font-size:12.5px;color:#f3dc92;line-height:1.6;text-align:left">স্ক্যান করে ওয়েবসাইট খোলো<br><span style="color:#d6d0c4">sbd-r.github.io/r-outfit-pos/shop</span></div>
+    <div style="text-align:center;margin-top:12px">
+      <div style="font-size:12.5px;color:#f3dc92;line-height:1.6">স্ক্যান করে ওয়েবসাইট খোলো<br><span style="color:#d6d0c4">sbd-r.github.io/r-outfit-pos/shop</span></div>
+      <div style="display:inline-block;background:#f4efe4;padding:6px;border-radius:12px;margin-top:8px"><canvas id="receiptqr" width="110" height="110" style="display:block;width:110px;height:110px"></canvas></div>
     </div>
     <div style="text-align:center;font-size:13px;color:#f3dc92;margin-top:6px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
     ${mottoLine ? `<div style="text-align:center;margin-top:14px;padding:10px 8px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:13px;letter-spacing:.05em;font-weight:600;white-space:nowrap;color:#f5dd95">${esc(mottoLine)}</div>` : ""}
