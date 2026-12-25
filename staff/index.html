@@ -189,7 +189,7 @@ async function vOnline(v){
       <div class="kv"><span>মোট</span><b class="gold">${money(total)}</b></div>
       <div class="row" style="margin-top:10px"><input data-wa-input="${o.id}" value="${esc(o.wa_phone || o.phone || "")}" placeholder="হোয়াটসঅ্যাপ নম্বর" style="max-width:220px">
         <button class="btn ghost sm" data-act="savewa" data-id="${o.id}">নম্বর সেভ</button>
-        <button class="btn sm" data-act="sendreceipt" data-id="${o.id}" ${o.receipt_url ? "" : "disabled"}>রিসিট পাঠাও</button></div>
+        <button class="btn sm" data-act="sendreceipt" data-id="${o.id}">রিসিট পাঠাও</button></div>
       ${o.status === "new" ? `<div class="row" style="margin-top:12px">${picker}
         <button class="btn sm" data-act="confirm" data-id="${o.id}">পেমেন্ট ঠিক · নিশ্চিত</button>
         ${isOwner ? `<button class="btn danger sm" data-act="cancel" data-id="${o.id}">বাতিল</button>` : ""}</div>` : ""}
@@ -704,20 +704,9 @@ document.body.addEventListener("click", async e => {
       return go("online");
     }
     case "sendreceipt": {
-      const o = (SS.onlineOrders || []).find(x => x.id === d.id);
       const num = String(document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "").replace(/\D/g, "");
-      if (!o?.receipt_url) return toast("এই অর্ডারে রিসিট ছবি নেই", "bad");
       if (!num) return toast("আগে হোয়াটসঅ্যাপ নম্বর দাও", "bad");
-      window.open(`https://wa.me/${num}`, "_blank", "noopener");
-      try {
-        const blob = await (await fetch(o.receipt_url)).blob();
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `R-OUTFIT-${o.order_no}.png`;
-        a.click();
-        toast("গ্রাহকের চ্যাট খোলা হয়েছে, ছবিটি অ্যাটাচ করে পাঠাও");
-      } catch (err) { toast("ছবি নামানো যায়নি", "bad"); }
-      return;
+      return window.open(`https://wa.me/${num}`, "_blank", "noopener");
     }
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
