@@ -643,7 +643,7 @@ async function checkout(){
   if (error){ if (w) w.close(); return toast(error.message, "bad"); }
   const { data: st } = await sb.from("shop_settings").select("key,value");
   const settings = Object.fromEntries((st || []).map(r => [r.key, r.value]));
-  if (w){ w.document.open(); w.document.write(receiptHTML(snap, cust, pay, { id: saleId, settings })); w.document.close(); }
+  if (w){ w.document.open(); w.document.write(receiptHTML(snap, cust, PAY_LABEL[pay] || pay, { id: saleId, settings })); w.document.close(); }
   else toast("পপ-আপ ব্লক হয়েছে, রসিদ দেখাতে পারছি না", "bad");
   SS.cart = []; SS.cust = "";
   toast("বিক্রি সম্পন্ন হয়েছে");
