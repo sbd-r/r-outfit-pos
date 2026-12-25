@@ -625,9 +625,6 @@ function viewChat(){
   const imgBtn = S.me
     ? `<label class="btn ghost" style="cursor:pointer;display:inline-flex;align-items:center;padding:10px 12px">ছবি<input type="file" id="chatimg" accept="image/jpeg,image/png,image/webp" hidden></label>`
     : `<button type="button" class="btn ghost" data-v="account" title="ছবি পাঠাতে লগইন করো">ছবি</button>`;
-  const note = S.me
-    ? `<p class="muted" style="font-size:12px;margin:10px 0 0">তোমার অ্যাকাউন্ট দিয়ে চ্যাট চলছে। ছবি পাঠাতে পারবে। স্টাফের উত্তর এই চ্যাটেই আসবে। চ্যাট ও ছবি ৭ দিন পর আপনাআপনি মুছে যাবে।</p>`
-    : `<p class="muted" style="font-size:12px;margin:10px 0 0">লগইন ছাড়াই চ্যাট করা যাচ্ছে। ছবি পাঠাতে <b>লগইন</b> করো। সহায়ক উত্তর তাৎক্ষণিক, স্টাফের উত্তর এই চ্যাটেই আসবে। চ্যাট ৭ দিন পর আপনাআপনি মুছে যাবে।</p>`;
   return `<div class="section-title"><h2>আমাদের সাথে চ্যাট</h2></div>
     <div class="card">
       <div class="chatbox" id="chatbox"></div>
@@ -636,7 +633,6 @@ function viewChat(){
         <textarea name="body" rows="1" placeholder="বার্তা লেখো…" maxlength="2000" required></textarea>
         <button class="btn">পাঠাও</button>
       </form>
-      ${note}
     </div>
     <div style="margin-top:14px">${contactRow()}</div>`;
 }
