@@ -753,10 +753,16 @@ document.body.addEventListener("click", async e => {
       const ok = await downloadReceiptPNG(items, o.customer_name, PAY_LABEL[o.payment_method] || o.payment_method || "-",
         { id: o.id, orderNo: o.order_no }, `R-OUTFIT-R${o.order_no}.png`);
       if (!ok) return;
-      toast("রিসিটের ছবি ডাউনলোড হয়েছে। ২ সেকেন্ড পর গ্রাহকের চ্যাট খুলবে");
-      setTimeout(() => window.open(`https://wa.me/${num}`, "_blank", "noopener"), 2000);
+      toast("রিসিটের ছবি ডাউনলোড হয়েছে");
+      const btn = t;
+      setTimeout(() => {
+        btn.textContent = "গ্রাহকের চ্যাট খোলো";
+        btn.dataset.act = "openwa";
+        btn.dataset.num = num;
+      }, 2000);
       return;
     }
+    case "openwa": return window.open(`https://wa.me/${d.num}`, "_blank", "noopener");
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
     case "toggleprod":
