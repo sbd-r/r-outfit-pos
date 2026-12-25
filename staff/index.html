@@ -493,6 +493,7 @@ async function vPos(v){
       <h3 style="margin:0">বিল</h3>
       <div id="bill"></div>
       <div><label>গ্রাহকের নাম (ঐচ্ছিক)</label><input id="cust" value="${esc(SS.cust)}"></div>
+      <div><label>গ্রাহকের হোয়াটসঅ্যাপ নম্বর (ঐচ্ছিক)</label><input id="cwa" inputmode="tel" placeholder="01XXXXXXXXX"></div>
       <div><label>পেমেন্ট</label>
         <select id="pay">${Object.entries({cash:"ক্যাশ",bkash:"bKash",nagad:"Nagad",card:"কার্ড"}).map(([k,l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
       <div class="totalline" style="margin-top:4px"><span class="muted">মোট</span><span class="big" id="tot">৳0</span></div>
@@ -539,29 +540,69 @@ function posChange(id, d){
   else if (l) l.qty = q; else SS.cart.push({ id, qty: 1 });
   paintPos();
 }
-function receiptHTML(items, cust, pay){
+function receiptHTML(items, cust, pay, meta = {}){
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
-  return `<html><head><meta charset="utf-8"><title>রসিদ</title><style>body{font-family:monospace;width:280px;margin:12px auto;font-size:13px;color:#000}h2{text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000}.r{display:flex;justify-content:space-between;gap:8px}</style></head><body>
-    <h2>R-OUTFIT</h2><p class="c">${new Date().toLocaleString("bn-BD")}</p><hr>
-    ${cust ? `<p>গ্রাহক: ${esc(cust)}</p>` : ""}
+  const st = meta.settings || {};
+  const mottoLines = (st.brand_motto || "MAKE YOURSELF STYLISH WITH R-OUTFIT|(R-OUTFIT, YOUR OUTFIT)|(R-OUTFIT, YOUR CURATED CLOSET)|(R-OUTFIT, YOUR STYLE SIGNATURE)").split("|").map(x => x.trim()).filter(Boolean);
+  const seed = meta.id ? [...String(meta.id)].reduce((a, c) => a + c.charCodeAt(0), 0) : Date.now();
+  const motto = mottoLines[seed % mottoLines.length] || "";
+  const rule = `<div style="height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:12px 0"></div>`;
+  const contact = [st.shop_phone, st.whatsapp].filter(Boolean)[0] || "";
+  return `<html><head><meta charset="utf-8"><title>রিসিট</title>
+  <style>
+    @page{size:auto;margin:6mm}
+    body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .card{width:300px;margin:0 auto;padding:22px 20px;border-radius:22px;border:1.5px solid #d4af5a;background:linear-gradient(170deg,#1d1b16,#0a0a0c);color:#f4efe4;font-family:'Hind Siliguri',system-ui,sans-serif;font-size:13px}
+    .c{text-align:center}.g{color:#f3dc92}.m{color:#9b958a}
+    .r{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+    .big{font-size:22px;font-weight:700;color:#f3dc92}
+  </style></head><body>
+  <div class="card">
+    <div class="c">
+      <div style="width:96px;height:96px;margin:0 auto;border-radius:50%;padding:3px;background:linear-gradient(135deg,#f5dd95,#d4af5a 50%,#9a7422)">
+        <img src="https://sbd-r.github.io/r-outfit-pos/icon.png" style="width:100%;height:100%;border-radius:50%;display:block">
+      </div>
+      <div class="g" style="letter-spacing:.4em;font-weight:600;margin-top:12px">R-OUTFIT</div>
+      <div class="m" style="letter-spacing:.3em;font-size:11px;margin-top:2px">রিসিট</div>
+      <div class="m" style="font-size:11px;margin-top:6px">${new Date().toLocaleString("bn-BD")}</div>
+    </div>
+    ${rule}
+    ${cust ? `<div>গ্রাহক: <b>${esc(cust)}</b></div>` : ""}
     ${items.map(i => `<div class="r"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("")}
-    <hr><div class="r"><b>মোট</b><b>${money(total)}</b></div><p>পেমেন্ট: ${esc(PAY_LABEL[pay] || pay)}</p><hr>
-    <p class="c">ধন্যবাদ, আবার আসবেন</p>
-    <script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script></body></html>`;
+    ${rule}
+    <div class="r" style="align-items:baseline"><span class="m">মোট</span><span class="big">${money(total)}</span></div>
+    <div class="m" style="font-size:12px;margin-top:4px">পেমেন্ট: ${esc(PAY_LABEL[pay] || pay)}</div>
+    ${rule}
+    <div class="c" style="font-size:12px;color:#d6d0c4">${contact ? `যোগাযোগ: ${esc(contact)}` : ""}${st.shop_address ? `<div style="margin-top:3px">ঠিকানা: ${esc(st.shop_address)}</div>` : ""}</div>
+    <div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:10px">
+      <div style="background:#f4efe4;padding:5px;border-radius:10px"><canvas id="qr" width="96" height="96" style="display:block;width:96px;height:96px"></canvas></div>
+      <div class="g" style="font-size:11.5px;line-height:1.6">স্ক্যান করে ওয়েবসাইট খোলো<br><span class="m">sbd-r.github.io/r-outfit-pos/shop</span></div>
+    </div>
+    <div class="c g" style="font-size:12.5px;margin-top:12px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
+    ${motto ? `<div class="c g" style="margin-top:10px;padding:8px 6px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.04em">${esc(motto)}</div>` : ""}
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
+  <script>
+    function go(){ setTimeout(()=>window.print(), 200); }
+    if (window.QRCode) QRCode.toCanvas(document.getElementById("qr"), "https://sbd-r.github.io/r-outfit-pos/shop/", {width:96, margin:0, color:{dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
+  <\/script></body></html>`;
 }
 async function checkout(){
   if (!SS.cart.length) return;
   const snap = SS.cart.map(l => { const p = SS.products.find(x => x.id === l.id); return { name: p.name, qty: l.qty, price: p.sell_price }; });
-  const cust = $("#cust").value.trim(), pay = $("#pay").value;
+  const cust = $("#cust").value.trim(), pay = $("#pay").value, cwa = digits($("#cwa")?.value);
   const w = window.open("", "_blank");
   $("#chk").disabled = true;
-  const { error } = await sb.rpc("create_sale", {
+  const { data: saleId, error } = await sb.rpc("create_sale", {
     p_customer: cust || null, p_payment: pay,
     p_items: SS.cart.map(l => ({ product_id: l.id, qty: l.qty }))
   });
+  if (!error && cwa && saleId) await sb.rpc("set_sale_wa", { p_sale: saleId, p_wa: cwa });
   $("#chk").disabled = false;
   if (error){ if (w) w.close(); return toast(error.message, "bad"); }
-  if (w){ w.document.open(); w.document.write(receiptHTML(snap, cust, pay)); w.document.close(); }
+  const { data: st } = await sb.from("shop_settings").select("key,value");
+  const settings = Object.fromEntries((st || []).map(r => [r.key, r.value]));
+  if (w){ w.document.open(); w.document.write(receiptHTML(snap, cust, pay, { id: saleId, settings })); w.document.close(); }
   else toast("পপ-আপ ব্লক হয়েছে, রসিদ দেখাতে পারছি না", "bad");
   SS.cart = []; SS.cust = "";
   toast("বিক্রি সম্পন্ন হয়েছে");
