@@ -26,6 +26,8 @@
   .thread:last-child{border-bottom:0}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -540,52 +542,91 @@ function posChange(id, d){
   else if (l) l.qty = q; else SS.cart.push({ id, qty: 1 });
   paintPos();
 }
-function receiptHTML(items, cust, pay, meta = {}){
+// ---- রিসিট (প্রিন্ট ও ছবি একই ডিজাইনে) ----
+const RCPT_SHOP_URL = "https://sbd-r.github.io/r-outfit-pos/shop/";
+const RCPT_CSS = `
+.rc-card{width:300px;padding:22px 20px;border-radius:22px;border:1.5px solid #d4af5a;background:linear-gradient(170deg,#1d1b16,#0a0a0c);color:#f4efe4;font-family:'Hind Siliguri',system-ui,sans-serif;font-size:13px}
+.rc-c{text-align:center}.rc-g{color:#f3dc92}.rc-m{color:#9b958a}
+.rc-r{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.rc-big{font-size:22px;font-weight:700;color:#f3dc92}
+.rc-rule{height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:12px 0}`;
+function ensureRcptCSS(){
+  if (document.getElementById("rc-css")) return;
+  const st = document.createElement("style"); st.id = "rc-css"; st.textContent = RCPT_CSS;
+  document.head.appendChild(st);
+}
+function receiptCard(items, cust, pay, meta = {}){
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
   const st = meta.settings || {};
   const mottoLines = (st.brand_motto || "MAKE YOURSELF STYLISH WITH R-OUTFIT|(R-OUTFIT, YOUR OUTFIT)|(R-OUTFIT, YOUR CURATED CLOSET)|(R-OUTFIT, YOUR STYLE SIGNATURE)").split("|").map(x => x.trim()).filter(Boolean);
   const seed = meta.id ? [...String(meta.id)].reduce((a, c) => a + c.charCodeAt(0), 0) : Date.now();
   const motto = mottoLines[seed % mottoLines.length] || "";
-  const rule = `<div style="height:1px;background:repeating-linear-gradient(90deg,#d4af5a 0 6px,transparent 6px 12px);margin:12px 0"></div>`;
   const contact = [st.shop_phone, st.whatsapp].filter(Boolean)[0] || "";
-  return `<html><head><meta charset="utf-8"><title>রিসিট</title>
-  <style>
-    @page{size:auto;margin:6mm}
-    body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .card{width:300px;margin:0 auto;padding:22px 20px;border-radius:22px;border:1.5px solid #d4af5a;background:linear-gradient(170deg,#1d1b16,#0a0a0c);color:#f4efe4;font-family:'Hind Siliguri',system-ui,sans-serif;font-size:13px}
-    .c{text-align:center}.g{color:#f3dc92}.m{color:#9b958a}
-    .r{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
-    .big{font-size:22px;font-weight:700;color:#f3dc92}
-  </style></head><body>
-  <div class="card">
-    <div class="c">
+  const rule = `<div class="rc-rule"></div>`;
+  return `<div class="rc-card">
+    <div class="rc-c">
       <div style="width:96px;height:96px;margin:0 auto;border-radius:50%;padding:3px;background:linear-gradient(135deg,#f5dd95,#d4af5a 50%,#9a7422)">
-        <img src="https://sbd-r.github.io/r-outfit-pos/icon.png" style="width:100%;height:100%;border-radius:50%;display:block">
+        <img src="../icon.png" alt="" style="width:100%;height:100%;border-radius:50%;display:block">
       </div>
-      <div class="g" style="letter-spacing:.4em;font-weight:600;margin-top:12px">R-OUTFIT</div>
-      <div class="m" style="letter-spacing:.3em;font-size:11px;margin-top:2px">রিসিট</div>
-      <div class="m" style="font-size:11px;margin-top:6px">${new Date().toLocaleString("bn-BD")}</div>
+      <div class="rc-g" style="letter-spacing:.4em;font-weight:600;margin-top:12px">R-OUTFIT</div>
+      <div class="rc-m" style="letter-spacing:.3em;font-size:11px;margin-top:2px">রিসিট</div>
+      ${meta.orderNo ? `<div class="rc-g" style="font-size:20px;font-weight:700;margin-top:6px">R-${meta.orderNo}</div>` : ""}
+      <div class="rc-m" style="font-size:11px;margin-top:4px">${new Date().toLocaleString("bn-BD")}</div>
     </div>
     ${rule}
     ${cust ? `<div>গ্রাহক: <b>${esc(cust)}</b></div>` : ""}
-    ${items.map(i => `<div class="r"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("")}
+    ${items.map(i => `<div class="rc-r"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("")}
     ${rule}
-    <div class="r" style="align-items:baseline"><span class="m">মোট</span><span class="big">${money(total)}</span></div>
-    <div class="m" style="font-size:12px;margin-top:4px">পেমেন্ট: ${esc(PAY_LABEL[pay] || pay)}</div>
+    <div class="rc-r" style="align-items:baseline"><span class="rc-m">মোট</span><span class="rc-big">${money(total)}</span></div>
+    <div class="rc-m" style="font-size:12px;margin-top:4px">পেমেন্ট: ${esc(pay)}</div>
     ${rule}
-    <div class="c" style="font-size:12px;color:#d6d0c4">${contact ? `যোগাযোগ: ${esc(contact)}` : ""}${st.shop_address ? `<div style="margin-top:3px">ঠিকানা: ${esc(st.shop_address)}</div>` : ""}</div>
+    <div class="rc-c" style="font-size:12px;color:#d6d0c4">${contact ? `যোগাযোগ: ${esc(contact)}` : ""}${st.shop_address ? `<div style="margin-top:3px">ঠিকানা: ${esc(st.shop_address)}</div>` : ""}</div>
     <div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:10px">
-      <div style="background:#f4efe4;padding:5px;border-radius:10px"><canvas id="qr" width="96" height="96" style="display:block;width:96px;height:96px"></canvas></div>
-      <div class="g" style="font-size:11.5px;line-height:1.6">স্ক্যান করে ওয়েবসাইট খোলো<br><span class="m">sbd-r.github.io/r-outfit-pos/shop</span></div>
+      <div style="background:#f4efe4;padding:5px;border-radius:10px"><canvas class="rc-qr" width="96" height="96" style="display:block;width:96px;height:96px"></canvas></div>
+      <div class="rc-g" style="font-size:11.5px;line-height:1.6">স্ক্যান করে ওয়েবসাইট খোলো<br><span class="rc-m">sbd-r.github.io/r-outfit-pos/shop</span></div>
     </div>
-    <div class="c g" style="font-size:12.5px;margin-top:12px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
-    ${motto ? `<div class="c g" style="margin-top:10px;padding:8px 6px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.04em">${esc(motto)}</div>` : ""}
-  </div>
+    <div class="rc-c rc-g" style="font-size:12.5px;margin-top:12px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
+    ${motto ? `<div class="rc-c rc-g" style="margin-top:10px;padding:8px 6px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.04em">${esc(motto)}</div>` : ""}
+  </div>`;
+}
+async function paintRcptQR(root){
+  const c = root.querySelector(".rc-qr");
+  if (!c || !window.QRCode) return;
+  try { await QRCode.toCanvas(c, RCPT_SHOP_URL, { width: 96, margin: 0, color: { dark: "#0a0a0c", light: "#f4efe4" } }); } catch (e) {}
+}
+// রসিদ উইন্ডো (প্রিন্ট)
+function receiptHTML(items, cust, pay, meta = {}){
+  return `<html><head><meta charset="utf-8"><title>রিসিট</title>
+  <style>@page{size:auto;margin:6mm}body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
+  ${receiptCard(items, cust, pay, meta)}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
   <script>
     function go(){ setTimeout(()=>window.print(), 200); }
-    if (window.QRCode) QRCode.toCanvas(document.getElementById("qr"), "https://sbd-r.github.io/r-outfit-pos/shop/", {width:96, margin:0, color:{dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
+    var c = document.querySelector(".rc-qr");
+    if (window.QRCode && c) QRCode.toCanvas(c, "https://sbd-r.github.io/r-outfit-pos/shop/", {width:96, margin:0, color:{dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
   <\/script></body></html>`;
+}
+// রিসিটের ছবি বানিয়ে ডাউনলোড করে
+async function downloadReceiptPNG(items, cust, pay, meta, fileName){
+  ensureRcptCSS();
+  const { data: st } = await sb.from("shop_settings").select("key,value");
+  const settings = Object.fromEntries((st || []).map(r => [r.key, r.value]));
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-10000px;top:0;";
+  host.innerHTML = receiptCard(items, cust, pay, { ...meta, settings });
+  document.body.appendChild(host);
+  try {
+    await paintRcptQR(host);
+    const c = await html2canvas(host.firstElementChild, { backgroundColor: "#0a0a0c", scale: 2, useCORS: true });
+    const a = document.createElement("a");
+    a.download = fileName;
+    a.href = c.toDataURL("image/png");
+    a.click();
+    return true;
+  } catch (err) {
+    toast("রিসিটের ছবি বানানো যায়নি", "bad");
+    return false;
+  } finally { host.remove(); }
 }
 async function checkout(){
   if (!SS.cart.length) return;
@@ -704,9 +745,17 @@ document.body.addEventListener("click", async e => {
       return go("online");
     }
     case "sendreceipt": {
+      const o = (SS.onlineOrders || []).find(x => x.id === d.id);
       const num = String(document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "").replace(/\D/g, "");
+      if (!o) return toast("অর্ডার পাওয়া যায়নি", "bad");
       if (!num) return toast("আগে হোয়াটসঅ্যাপ নম্বর দাও", "bad");
-      return window.open(`https://wa.me/${num}`, "_blank", "noopener");
+      const items = (o.items || []).map(i => ({ name: i.name || "প্রোডাক্ট", qty: i.qty, price: Number(i.price || 0) }));
+      const ok = await downloadReceiptPNG(items, o.customer_name, PAY_LABEL[o.payment_method] || o.payment_method || "-",
+        { id: o.id, orderNo: o.order_no }, `R-OUTFIT-R${o.order_no}.png`);
+      if (!ok) return;
+      toast("রিসিটের ছবি ডাউনলোড হয়েছে। ২ সেকেন্ড পর গ্রাহকের চ্যাট খুলবে");
+      setTimeout(() => window.open(`https://wa.me/${num}`, "_blank", "noopener"), 2000);
+      return;
     }
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
