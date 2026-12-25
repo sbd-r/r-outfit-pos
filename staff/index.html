@@ -174,6 +174,7 @@ async function vOnline(v){
     sb.from("online_orders").select("*").order("created_at", { ascending: false }).limit(100),
     isOwner ? sb.from("profiles").select("id,full_name").eq("role", "seller").eq("active", true).eq("removed", false) : Promise.resolve({ data: [] })
   ]);
+  SS.onlineOrders = orders || [];
   if (!orders?.length){ v.innerHTML = `<div class="empty">কোনো অনলাইন অর্ডার নেই।</div>`; return; }
   v.innerHTML = `<div class="stack">${orders.map(o => {
     const total = (o.items || []).reduce((s, i) => s + Number(i.price || 0) * i.qty, 0);
@@ -186,6 +187,9 @@ async function vOnline(v){
       <div class="items">${(o.items || []).map(i => `${esc(i.name || "প্রোডাক্ট")} × ${i.qty}`).join("<br>")}</div>
       <div class="kv"><span>পেমেন্ট</span><span>${esc(PAY_LABEL[o.payment_method] || "-")} · TXN <b class="gold">${esc(o.txn_id || "-")}</b></span></div>
       <div class="kv"><span>মোট</span><b class="gold">${money(total)}</b></div>
+      <div class="row" style="margin-top:10px"><input data-wa-input="${o.id}" value="${esc(o.wa_phone || o.phone || "")}" placeholder="হোয়াটসঅ্যাপ নম্বর" style="max-width:220px">
+        <button class="btn ghost sm" data-act="savewa" data-id="${o.id}">নম্বর সেভ</button>
+        <button class="btn sm" data-act="sendreceipt" data-id="${o.id}" ${o.receipt_url ? "" : "disabled"}>রিসিট পাঠাও</button></div>
       ${o.status === "new" ? `<div class="row" style="margin-top:12px">${picker}
         <button class="btn sm" data-act="confirm" data-id="${o.id}">পেমেন্ট ঠিক · নিশ্চিত</button>
         ${isOwner ? `<button class="btn danger sm" data-act="cancel" data-id="${o.id}">বাতিল</button>` : ""}</div>` : ""}
@@ -651,6 +655,29 @@ document.body.addEventListener("click", async e => {
         if (error) return toast(error.message, "bad");
         toast("রিভিউ মুছে গেছে");
         return go("reviews"); }
+    case "savewa": {
+      const val = document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "";
+      const { error } = await sb.rpc("set_order_wa", { p_order: d.id, p_wa: val });
+      if (error) return toast(error.message, "bad");
+      toast("হোয়াটসঅ্যাপ নম্বর সেভ হয়েছে");
+      return go("online");
+    }
+    case "sendreceipt": {
+      const o = (SS.onlineOrders || []).find(x => x.id === d.id);
+      const num = String(document.querySelector(`[data-wa-input="${d.id}"]`)?.value || "").replace(/\D/g, "");
+      if (!o?.receipt_url) return toast("এই অর্ডারে রিসিট ছবি নেই", "bad");
+      if (!num) return toast("আগে হোয়াটসঅ্যাপ নম্বর দাও", "bad");
+      window.open(`https://wa.me/${num}`, "_blank", "noopener");
+      try {
+        const blob = await (await fetch(o.receipt_url)).blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `R-OUTFIT-${o.order_no}.png`;
+        a.click();
+        toast("গ্রাহকের চ্যাট খোলা হয়েছে, ছবিটি অ্যাটাচ করে পাঠাও");
+      } catch (err) { toast("ছবি নামানো যায়নি", "bad"); }
+      return;
+    }
     case "edit": SS.editId = d.id; return go("prod");
     case "prodcancel": SS.editId = null; return go("prod");
     case "toggleprod":
