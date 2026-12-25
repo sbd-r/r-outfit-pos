@@ -481,6 +481,7 @@ function receiptHTML(o){
   const shopLine = S.settings.shop_phone || S.settings.whatsapp
     ? `যোগাযোগ: ${esc(S.settings.shop_phone || S.settings.whatsapp)}` : "";
   const mottoLines = (S.settings.brand_motto || "MAKE YOURSELF STYLISH WITH R-OUTFIT|(R-OUTFIT, YOUR OUTFIT)|(R-OUTFIT, YOUR CURATED CLOSET)|(R-OUTFIT, YOUR STYLE SIGNATURE)").split("|").map(x => x.trim()).filter(Boolean);
+  const mottoLine = mottoLines.length ? mottoLines[(Number(o.no) || 0) % mottoLines.length] : "";
   return `<div id="receipt" style="position:relative;width:100%;max-width:380px;margin:0 auto;padding:26px 22px 34px;border-radius:26px;border:1.5px solid #d4af5a;background:radial-gradient(420px 220px at 90% -10%,rgba(212,175,90,.24),transparent 60%),radial-gradient(300px 200px at 0% 110%,rgba(212,175,90,.12),transparent 60%),linear-gradient(170deg,#1d1b16,#0a0a0c);color:#f4efe4;font-family:'Hind Siliguri',system-ui,sans-serif;overflow:hidden">
     <div style="position:absolute;inset:8px;border:1px solid rgba(212,175,90,.35);border-radius:20px;pointer-events:none"></div>
     <div style="text-align:center;position:relative">
@@ -499,9 +500,29 @@ function receiptHTML(o){
     <div style="font-size:13px;color:#9b958a;margin-top:6px">পেমেন্ট: ${esc(o.pay)}${o.txn ? ` · TXN ${esc(o.txn)}` : ""}</div>
     ${rule}
     <div style="text-align:center;font-size:13px;color:#d6d0c4">${shopLine}</div>
+    ${S.settings.shop_address ? `<div style="text-align:center;font-size:13px;color:#d6d0c4;margin-top:4px">ঠিকানা: ${esc(S.settings.shop_address)}</div>` : ""}
+    <div style="text-align:center;font-size:13px;color:#f3dc92;margin-top:4px">ওয়েবসাইট: sbd-r.github.io/r-outfit-pos/shop</div>
     <div style="text-align:center;font-size:13px;color:#f3dc92;margin-top:6px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
-    ${mottoLines.length ? `<div style="text-align:center;margin-top:14px;padding:10px 12px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:14px;letter-spacing:.14em;font-weight:600;line-height:1.7;color:#f5dd95">${mottoLines.map(x => `<div>${esc(x)}</div>`).join("")}</div>` : ""}
+    ${mottoLine ? `<div style="text-align:center;margin-top:14px;padding:10px 8px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:13px;letter-spacing:.05em;font-weight:600;white-space:nowrap;color:#f5dd95">${esc(mottoLine)}</div>` : ""}
   </div>`;
+}
+function receiptWALink(o){
+  const wa = digits(S.settings.whatsapp || S.settings.shop_phone);
+  if (!wa || !o) return "";
+  const lines = [
+    "R-OUTFIT অর্ডার রিসিট",
+    `অর্ডার নং: ${orderNo(o.no)}`,
+    `নাম: ${o.name}`,
+    `মোবাইল: ${o.phone}`,
+    `ঠিকানা: ${o.addr}`,
+    "",
+    "আইটেম:",
+    ...o.items.map(i => `- ${i.name} × ${i.qty} = ${money(i.price * i.qty)}`),
+    "",
+    `মোট: ${money(o.total)}`,
+    `পেমেন্ট: ${o.pay}${o.txn ? ` (TXN ${o.txn})` : ""}`
+  ];
+  return `https://wa.me/${wa}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 function orderDone(){
   return `<div class="auth" style="max-width:460px">
@@ -509,6 +530,7 @@ function orderDone(){
     ${receiptHTML(S.lastOrder)}
     <div class="stack" style="margin-top:14px">
       <button class="btn block" data-act="savereceipt">রিসিট ছবি হিসেবে সেভ করো</button>
+      ${receiptWALink(S.lastOrder) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${receiptWALink(S.lastOrder)}">হোয়াটসঅ্যাপে রিসিট পাঠাও</a>` : ""}
       <button class="btn ghost block" data-v="orders">অর্ডার স্ট্যাটাস দেখো</button>
       <button class="btn ghost block" data-act="newshop">আরও কেনাকাটা করো</button>
     </div></div>`;
