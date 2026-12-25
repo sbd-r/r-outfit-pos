@@ -27,7 +27,7 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -595,29 +595,31 @@ function receiptCard(items, cust, pay, meta = {}){
     <div class="rc-c" style="font-size:12px;color:#d6d0c4">${contact ? `যোগাযোগ: ${esc(contact)}` : ""}${st.shop_address ? `<div style="margin-top:3px">ঠিকানা: ${esc(st.shop_address)}</div>` : ""}</div>
     <div style="text-align:center;margin-top:10px">
       <div class="rc-g" style="font-size:11.5px;line-height:1.6">স্ক্যান করে ওয়েবসাইট খোলো<br><span class="rc-m">sbd-r.github.io/r-outfit-pos/shop</span></div>
-      <div style="display:inline-block;background:#f4efe4;padding:5px;border-radius:10px;margin-top:6px"><canvas class="rc-qr" width="96" height="96" style="display:block;width:96px;height:96px"></canvas></div>
+      <div style="display:inline-block;background:#f4efe4;padding:5px;border-radius:10px;margin-top:6px"><div class="rc-qr" style="width:96px;height:96px"></div></div>
     </div>
     <div class="rc-c rc-g" style="font-size:12.5px;margin-top:12px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
     ${motto ? `<div class="rc-c rc-g" style="margin-top:10px;padding:8px 6px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.04em">${esc(motto)}</div>` : ""}
   </div>`;
 }
 async function paintRcptQR(root){
-  const c = root.querySelector(".rc-qr");
-  if (!c || !window.QRCode) return;
+  const box = root.querySelector(".rc-qr");
+  if (!box || !window.QRCode) return;
   const th = !!root.querySelector(".rc-thermal");
-  try { await QRCode.toCanvas(c, RCPT_SHOP_URL, { width: th ? 84 : 96, margin: 0, color: th ? { dark: "#000000", light: "#ffffff" } : { dark: "#0a0a0c", light: "#f4efe4" } }); } catch (e) {}
+  box.innerHTML = "";
+  new QRCode(box, { text: RCPT_SHOP_URL, width: 84, height: 84, colorDark: th ? "#000000" : "#0a0a0c", colorLight: th ? "#ffffff" : "#f4efe4", correctLevel: QRCode.CorrectLevel.M });
 }
 // রসিদ উইন্ডো (প্রিন্ট)
 function receiptHTML(items, cust, pay, meta = {}){
   return `<html><head><meta charset="utf-8"><title>রিসিট</title>
   <style>@page{size:${receiptPaper(meta.settings).size};margin:4mm}body{margin:0;background:${receiptPaper(meta.settings).thermal ? "#fff" : "#0a0a0c"};-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
   ${receiptCard(items, cust, pay, meta)}
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
   <script>
     function go(){ setTimeout(()=>window.print(), 200); }
     var c = document.querySelector(".rc-qr");
     var th = !!document.querySelector(".rc-thermal");
-    if (window.QRCode && c) QRCode.toCanvas(c, "https://sbd-r.github.io/r-outfit-pos/shop/", {width: th ? 84 : 96, margin:0, color: th ? {dark:"#000000", light:"#ffffff"} : {dark:"#0a0a0c", light:"#f4efe4"}}).then(go, go); else go();
+    try { if (window.QRCode && c) new QRCode(c, {text:"https://sbd-r.github.io/r-outfit-pos/shop/", width:84, height:84, colorDark: th?"#000000":"#0a0a0c", colorLight: th?"#ffffff":"#f4efe4", correctLevel: QRCode.CorrectLevel.M}); } catch(e) {}
+    go();
   <\/script></body></html>`;
 }
 // রিসিটের ছবি বানিয়ে ডাউনলোড করে

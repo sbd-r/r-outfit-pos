@@ -34,7 +34,7 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body class="has-bottombar">
 <header class="topbar">
@@ -505,7 +505,7 @@ function receiptHTML(o){
     ${S.settings.shop_address ? `<div style="text-align:center;font-size:13px;color:#d6d0c4;margin-top:4px">ঠিকানা: ${esc(S.settings.shop_address)}</div>` : ""}
     <div style="text-align:center;margin-top:12px">
       <div style="font-size:12.5px;color:#f3dc92;line-height:1.6">Website: <span style="color:#d6d0c4">sbd-r.github.io/r-outfit-pos/shop</span></div>
-      <div style="display:inline-block;background:#f4efe4;padding:6px;border-radius:12px;margin-top:8px"><canvas id="receiptqr" width="110" height="110" style="display:block;width:110px;height:110px"></canvas></div>
+      <div style="display:inline-block;background:#f4efe4;padding:6px;border-radius:12px;margin-top:8px"><div id="receiptqr" style="width:110px;height:110px"></div></div>
     </div>
     <div style="text-align:center;font-size:13px;color:#f3dc92;margin-top:6px">ধন্যবাদ, R-OUTFIT-এ কেনাকাটার জন্য</div>
     ${mottoLine ? `<div style="text-align:center;margin-top:14px;padding:10px 8px;border-top:1px solid rgba(212,175,90,.35);border-bottom:1px solid rgba(212,175,90,.35);font-size:13px;letter-spacing:.05em;font-weight:600;white-space:nowrap;color:#f5dd95">${esc(mottoLine)}</div>` : ""}
@@ -513,9 +513,10 @@ function receiptHTML(o){
 }
 const SHOP_URL = "https://sbd-r.github.io/r-outfit-pos/shop/";
 function paintReceiptQR(){
-  const c = document.getElementById("receiptqr");
-  if (!c || !window.QRCode) return;
-  QRCode.toCanvas(c, SHOP_URL, { width: 110, margin: 0, color: { dark: "#0a0a0c", light: "#f4efe4" } }).catch(() => {});
+  const box = document.getElementById("receiptqr");
+  if (!box || !window.QRCode) return;
+  box.innerHTML = "";
+  new QRCode(box, { text: SHOP_URL, width: 110, height: 110, colorDark: "#0a0a0c", colorLight: "#f4efe4", correctLevel: QRCode.CorrectLevel.M });
 }
 function receiptWALink(o){
   const wa = digits(S.settings.whatsapp || S.settings.shop_phone);
@@ -541,7 +542,6 @@ function orderDone(){
     ${receiptHTML(S.lastOrder)}
     <div class="stack" style="margin-top:14px">
       <button class="btn block" data-act="savereceipt">রিসিট ছবি হিসেবে সেভ করো</button>
-      ${receiptWALink(S.lastOrder) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${receiptWALink(S.lastOrder)}">হোয়াটসঅ্যাপে রিসিট পাঠাও</a>` : ""}
       <button class="btn ghost block" data-v="orders">অর্ডার স্ট্যাটাস দেখো</button>
       <button class="btn ghost block" data-act="newshop">আরও কেনাকাটা করো</button>
     </div></div>`;
