@@ -388,6 +388,7 @@ const SETTING_FIELDS = [
   ["whatsapp","WhatsApp নম্বর (দেশের কোড সহ, যেমন 8801XXXXXXXXX)","tel"],
   ["shop_address","দোকানের ঠিকানা","text"],
   ["brand_motto","ব্র্যান্ডের মূল মন্ত্র (রিসিটে দেখাবে)","text"],
+  ["receipt_paper","প্রিন্টারের কাগজ: 58mm, 80mm বা A4","text"],
   ["shop_hours","খোলার সময় (যেমন সকাল ১০টা – রাত ৯টা)","text"],
 ];
 async function vSettings(v){
@@ -555,15 +556,22 @@ function ensureRcptCSS(){
   const st = document.createElement("style"); st.id = "rc-css"; st.textContent = RCPT_CSS;
   document.head.appendChild(st);
 }
+function receiptPaper(st){
+  const v = String(st?.receipt_paper || "80mm").trim().toLowerCase();
+  if (v.startsWith("58")) return { size: "58mm auto", width: 210 };
+  if (v.startsWith("a4")) return { size: "A4", width: 300 };
+  return { size: "80mm auto", width: 302 };
+}
 function receiptCard(items, cust, pay, meta = {}){
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
   const st = meta.settings || {};
+  const paper = receiptPaper(st);
   const mottoLines = (st.brand_motto || "MAKE YOURSELF STYLISH WITH R-OUTFIT|(R-OUTFIT, YOUR OUTFIT)|(R-OUTFIT, YOUR CURATED CLOSET)|(R-OUTFIT, YOUR STYLE SIGNATURE)").split("|").map(x => x.trim()).filter(Boolean);
   const seed = meta.id ? [...String(meta.id)].reduce((a, c) => a + c.charCodeAt(0), 0) : Date.now();
   const motto = mottoLines[seed % mottoLines.length] || "";
   const contact = [st.shop_phone, st.whatsapp].filter(Boolean)[0] || "";
   const rule = `<div class="rc-rule"></div>`;
-  return `<div class="rc-card">
+  return `<div class="rc-card" style="width:${paper.width}px;box-sizing:border-box">
     <div class="rc-c">
       <div style="width:96px;height:96px;margin:0 auto;border-radius:50%;padding:3px;background:linear-gradient(135deg,#f5dd95,#d4af5a 50%,#9a7422)">
         <img src="../icon.png" alt="" style="width:100%;height:100%;border-radius:50%;display:block">
@@ -597,7 +605,7 @@ async function paintRcptQR(root){
 // রসিদ উইন্ডো (প্রিন্ট)
 function receiptHTML(items, cust, pay, meta = {}){
   return `<html><head><meta charset="utf-8"><title>রিসিট</title>
-  <style>@page{size:auto;margin:6mm}body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
+  <style>@page{size:${receiptPaper(meta.settings).size};margin:4mm}body{margin:0;background:#0a0a0c;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;justify-content:center;padding:12px 0}${RCPT_CSS}</style></head><body>
   ${receiptCard(items, cust, pay, meta)}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
   <script>
